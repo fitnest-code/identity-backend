@@ -4,10 +4,8 @@ import az.fitnest.identity.repository.UserAnalyticsRepository;
 import io.grpc.stub.StreamObserver;
 import lombok.RequiredArgsConstructor;
 import net.devh.boot.grpc.server.service.GrpcService;
-import org.springframework.data.redis.core.StringRedisTemplate;
 
 import java.util.List;
-import java.util.Set;
 
 /**
  * @author: nijataghayev
@@ -19,7 +17,6 @@ public class IdentityAnalyticsGrpcService
         extends IdentityAnalyticsServiceGrpc.IdentityAnalyticsServiceImplBase {
 
     private final UserAnalyticsRepository userAnalyticsRepository;
-    private final StringRedisTemplate redisTemplate;
 
     // ── GetActiveUsersKpi ─────────────────────────────────────────────────────
     @Override
@@ -27,13 +24,15 @@ public class IdentityAnalyticsGrpcService
             GetActiveUsersKpiRequest request,
             StreamObserver<ActiveUsersKpiResponse> responseObserver
     ) {
-        Set<String> keys = redisTemplate.keys("auth:user:session:*");
-        long currentTotal = keys != null ? keys.size() : 0L;
+        // Prefer SQL over Redis KEYS (O(N), blocks, and under-counts vs auth_tokens).
+        var kpi = userAnalyticsRepository.getActiveUsersKpi();
+        long currentTotal = kpi != null && kpi.getCurrentTotal() != null ? kpi.getCurrentTotal() : 0L;
+        double pct = kpi != null && kpi.getPercentageChange() != null ? kpi.getPercentageChange() : 0.0;
 
         responseObserver.onNext(
                 ActiveUsersKpiResponse.newBuilder()
                         .setCurrentTotal(currentTotal)
-                        .setPercentageChange(0.0)
+                        .setPercentageChange(pct)
                         .build()
         );
         responseObserver.onCompleted();
