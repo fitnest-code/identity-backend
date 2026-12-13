@@ -3,14 +3,12 @@ package az.fitnest.identity.configuration;
 import az.fitnest.identity.model.enums.LegalDocumentType;
 import az.fitnest.identity.model.entity.*;
 import az.fitnest.identity.repository.*;
-import az.fitnest.identity.service.PasswordService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 import java.time.LocalDateTime;
-import java.util.Optional;
 
 @Configuration
 @RequiredArgsConstructor
@@ -18,7 +16,6 @@ public class DataInitializer {
 
     private final RoleRepository roleRepository;
     private final UserRepository userRepository;
-    private final PasswordService passwordService;
     private final LegalDocumentRepository legalDocumentRepository;
     private final UserConsentRepository userConsentRepository;
 
@@ -26,11 +23,6 @@ public class DataInitializer {
     public CommandLineRunner initData() {
         return args -> {
             initRoles();
-            initAdminUser();
-            initRegularUser();
-            initRegularUser2();
-            initPartnerUser();
-            initPartnerUser2();
             initLegalDocuments();
             initUserConsents();
         };
@@ -47,85 +39,6 @@ public class DataInitializer {
             Role role = new Role();
             role.setName(roleName);
             roleRepository.save(role);
-        }
-    }
-
-    private void initAdminUser() {
-        String adminMobile = az.fitnest.identity.util.MobileNumberUtils.normalize("0500000000");
-        Optional<User> adminOptional = userRepository.findFirstByMobile(adminMobile);
-
-        if (adminOptional.isEmpty()) {
-            Role adminRole = roleRepository.findByName("ROLE_ADMIN")
-                    .orElseGet(() -> {
-                        Role newAdminRole = new Role();
-                        newAdminRole.setName("ROLE_ADMIN");
-                        return roleRepository.save(newAdminRole);
-                    });
-
-            User admin = new User();
-            admin.setMobile(adminMobile);
-            admin.setPasswordHash(passwordService.hashPassword("Admin123!"));
-            admin.setHasAccount(true);
-            admin.setSetupRequired(false);
-            admin.setRole(adminRole);
-
-            userRepository.save(admin);
-        }
-    }
-
-    private void initRegularUser() {
-        String userMobile = az.fitnest.identity.util.MobileNumberUtils.normalize("0550000000");
-        if (userRepository.findFirstByMobile(userMobile).isEmpty()) {
-            Role userRole = roleRepository.findByName("ROLE_USER").orElse(null);
-            User user = new User();
-            user.setMobile(userMobile);
-            user.setPasswordHash(passwordService.hashPassword("User123!"));
-            user.setHasAccount(true);
-            user.setSetupRequired(false);
-            user.setRole(userRole);
-            userRepository.save(user);
-        }
-    }
-
-    private void initPartnerUser() {
-        String partnerMobile = az.fitnest.identity.util.MobileNumberUtils.normalize("0700000000");
-        if (userRepository.findFirstByMobile(partnerMobile).isEmpty()) {
-            Role partnerRole = roleRepository.findByName("ROLE_PARTNER").orElse(null);
-            User user = new User();
-            user.setMobile(partnerMobile);
-            user.setPasswordHash(passwordService.hashPassword("Partner123!"));
-            user.setHasAccount(true);
-            user.setSetupRequired(false);
-            user.setRole(partnerRole);
-            userRepository.save(user);
-        }
-    }
-
-    private void initRegularUser2() {
-        String userMobile = az.fitnest.identity.util.MobileNumberUtils.normalize("0550000001");
-        if (userRepository.findFirstByMobile(userMobile).isEmpty()) {
-            Role userRole = roleRepository.findByName("ROLE_USER").orElse(null);
-            User user = new User();
-            user.setMobile(userMobile);
-            user.setPasswordHash(passwordService.hashPassword("User123!"));
-            user.setHasAccount(true);
-            user.setSetupRequired(false);
-            user.setRole(userRole);
-            userRepository.save(user);
-        }
-    }
-
-    private void initPartnerUser2() {
-        String partnerMobile = az.fitnest.identity.util.MobileNumberUtils.normalize("0700000001");
-        if (userRepository.findFirstByMobile(partnerMobile).isEmpty()) {
-            Role partnerRole = roleRepository.findByName("ROLE_PARTNER").orElse(null);
-            User user = new User();
-            user.setMobile(partnerMobile);
-            user.setPasswordHash(passwordService.hashPassword("Partner123!"));
-            user.setHasAccount(true);
-            user.setSetupRequired(false);
-            user.setRole(partnerRole);
-            userRepository.save(user);
         }
     }
 
