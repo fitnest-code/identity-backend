@@ -1,10 +1,16 @@
 package az.fitnest.identity.grpc;
 
 import az.fitnest.identity.repository.UserAnalyticsRepository;
+import io.grpc.Status;
 import io.grpc.stub.StreamObserver;
 import lombok.RequiredArgsConstructor;
 import net.devh.boot.grpc.server.service.GrpcService;
 
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeParseException;
 import java.util.List;
 
 /**
@@ -44,11 +50,22 @@ public class IdentityAnalyticsGrpcService
             GetCustomerGrowthRequest request,
             StreamObserver<CustomerGrowthResponse> responseObserver
     ) {
-        boolean isWeekly = "WEEKLY".equalsIgnoreCase(request.getPeriod());
-
-        List<UserAnalyticsRepository.GrowthProjection> rawData = isWeekly
-                ? userAnalyticsRepository.getWeeklyCustomerGrowth()
-                : userAnalyticsRepository.getMonthlyCustomerGrowth();
+        List<UserAnalyticsRepository.GrowthProjection> rawData;
+        if (!request.getDateFrom().isEmpty() && !request.getDateTo().isEmpty()) {
+            try {
+                rawData = userAnalyticsRepository.getDailyCustomerGrowth(
+                        startOfDayUtc(LocalDate.parse(request.getDateFrom())),
+                        startOfDayUtc(LocalDate.parse(request.getDateTo()).plusDays(1)));
+            } catch (DateTimeParseException e) {
+                responseObserver.onError(Status.INVALID_ARGUMENT
+                        .withDescription("date_from and date_to must be ISO dates").asRuntimeException());
+                return;
+            }
+        } else if ("WEEKLY".equalsIgnoreCase(request.getPeriod())) {
+            rawData = userAnalyticsRepository.getWeeklyCustomerGrowth();
+        } else {
+            rawData = userAnalyticsRepository.getMonthlyCustomerGrowth();
+        }
 
         List<GrowthPoint> points = rawData.stream()
                 .map(p -> GrowthPoint.newBuilder()
@@ -65,6 +82,10 @@ public class IdentityAnalyticsGrpcService
                         .build()
         );
         responseObserver.onCompleted();
+    }
+
+    private static LocalDateTime startOfDayUtc(LocalDate bakuDay) {
+        return bakuDay.atStartOfDay(ZoneId.of("Asia/Baku")).withZoneSameInstant(ZoneOffset.UTC).toLocalDateTime();
     }
 
     // ── Köməkçi: Ümumi artım faizi ───────────────────────────────────────────
