@@ -3,8 +3,10 @@ package az.fitnest.identity.repository;
 import az.fitnest.identity.model.entity.User;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.time.LocalDateTime;
 import java.util.List;
 
 /**
@@ -58,6 +60,22 @@ public interface UserAnalyticsRepository extends JpaRepository<User, Long> {
             ORDER BY date_trunc('week', u.created_date)
             """, nativeQuery = true)
     List<GrowthProjection> getWeeklyCustomerGrowth();
+
+    // ── Customer Growth: günlük bölgü ────────────────────────────────────────
+    // created_date is stored in UTC, the dashboard's days are Baku days.
+    @Query(value = """
+            SELECT
+                to_char(u.created_date AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Baku', 'YYYY-MM-DD') AS period_label,
+                COUNT(*)::bigint AS new_customers,
+                COUNT(*) FILTER (WHERE u.status = 'ACTIVE')::bigint AS active_customers
+            FROM users u
+            JOIN roles r ON r.id = u.role_id
+            WHERE u.created_date >= :start AND u.created_date < :end
+              AND r.name = 'ROLE_USER'
+            GROUP BY 1
+            ORDER BY 1
+            """, nativeQuery = true)
+    List<GrowthProjection> getDailyCustomerGrowth(@Param("start") LocalDateTime start, @Param("end") LocalDateTime end);
 
     // ── Projection interface-ləri ─────────────────────────────────────────────
     interface KpiProjection {
