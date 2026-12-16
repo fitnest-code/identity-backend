@@ -77,6 +77,23 @@ public interface UserAnalyticsRepository extends JpaRepository<User, Long> {
             """, nativeQuery = true)
     List<GrowthProjection> getDailyCustomerGrowth(@Param("start") LocalDateTime start, @Param("end") LocalDateTime end);
 
+    @Query(value = """
+            SELECT
+                u.id AS user_id,
+                to_char(u.created_date AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Baku', 'YYYY-MM-DD') AS day
+            FROM users u
+            JOIN roles r ON r.id = u.role_id
+            WHERE u.created_date >= :start AND u.created_date < :end
+              AND r.name IN ('ROLE_USER', 'ROLE_PARTNER', 'ROLE_GYM_ADMIN', 'ROLE_GYM_SUPER_ADMIN')
+              AND u.status NOT IN ('DELETED', 'BLOCKED')
+            """, nativeQuery = true)
+    List<RegistrationProjection> getRegistrations(@Param("start") LocalDateTime start, @Param("end") LocalDateTime end);
+
+    interface RegistrationProjection {
+        Long   getUserId();
+        String getDay();
+    }
+
     // ── Projection interface-ləri ─────────────────────────────────────────────
     interface KpiProjection {
         Long   getCurrentTotal();
