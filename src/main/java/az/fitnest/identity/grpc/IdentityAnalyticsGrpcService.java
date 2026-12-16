@@ -84,6 +84,29 @@ public class IdentityAnalyticsGrpcService
         responseObserver.onCompleted();
     }
 
+    @Override
+    public void getRegistrations(
+            GetRegistrationsRequest request,
+            StreamObserver<GetRegistrationsResponse> responseObserver
+    ) {
+        LocalDateTime start;
+        LocalDateTime end;
+        try {
+            start = startOfDayUtc(LocalDate.parse(request.getDateFrom()));
+            end = startOfDayUtc(LocalDate.parse(request.getDateTo()).plusDays(1));
+        } catch (DateTimeParseException e) {
+            responseObserver.onError(Status.INVALID_ARGUMENT
+                    .withDescription("date_from and date_to must be ISO dates").asRuntimeException());
+            return;
+        }
+        responseObserver.onNext(GetRegistrationsResponse.newBuilder()
+                .addAllRegistrations(userAnalyticsRepository.getRegistrations(start, end).stream()
+                        .map(r -> Registration.newBuilder().setUserId(r.getUserId()).setDay(r.getDay()).build())
+                        .toList())
+                .build());
+        responseObserver.onCompleted();
+    }
+
     private static LocalDateTime startOfDayUtc(LocalDate bakuDay) {
         return bakuDay.atStartOfDay(ZoneId.of("Asia/Baku")).withZoneSameInstant(ZoneOffset.UTC).toLocalDateTime();
     }
