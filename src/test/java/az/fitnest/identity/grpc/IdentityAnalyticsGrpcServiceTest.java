@@ -48,6 +48,14 @@ class IdentityAnalyticsGrpcServiceTest {
         verify(repository).getWeeklyCustomerGrowth();
     }
 
+    @Test
+    void noUsersMeansNoPlatformQuery(@Mock StreamObserver<GetPlatformsResponse> platforms) {
+        service.getPlatforms(GetPlatformsRequest.getDefaultInstance(), platforms);
+
+        verify(platforms).onNext(GetPlatformsResponse.getDefaultInstance());
+        verifyNoInteractions(repository);
+    }
+
     private static GetCustomerGrowthRequest request(String from, String to) {
         return GetCustomerGrowthRequest.newBuilder().setDateFrom(from).setDateTo(to).build();
     }

@@ -7,6 +7,7 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.List;
 
 /**
@@ -92,6 +93,34 @@ public interface UserAnalyticsRepository extends JpaRepository<User, Long> {
     interface RegistrationProjection {
         Long   getUserId();
         String getDay();
+    }
+
+    // The latest phone login decides. Logout deletes that row but keeps users.device_id, whose format
+    // also tells the phone: 16 hex characters on Android, a UUID on iOS.
+    @Query(value = """
+            SELECT p.user_id, p.platform
+            FROM (
+                SELECT u.user_id,
+                       COALESCE(
+                           (SELECT UPPER(t.device_type)
+                            FROM auth_tokens t
+                            WHERE t.user_id = u.user_id AND UPPER(t.device_type) IN ('IOS', 'ANDROID')
+                            ORDER BY t.id DESC
+                            LIMIT 1),
+                           CASE
+                               WHEN u.device_id ~ '^[0-9a-f]{14,16}$' THEN 'ANDROID'
+                               WHEN u.device_id ~* '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$' THEN 'IOS'
+                           END) AS platform
+                FROM users u
+                WHERE u.user_id IN (:userIds)
+            ) p
+            WHERE p.platform IS NOT NULL
+            """, nativeQuery = true)
+    List<PlatformProjection> getPlatforms(@Param("userIds") Collection<Long> userIds);
+
+    interface PlatformProjection {
+        Long   getUserId();
+        String getPlatform();
     }
 
     // ── Projection interface-ləri ─────────────────────────────────────────────
