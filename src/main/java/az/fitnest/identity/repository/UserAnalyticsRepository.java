@@ -79,7 +79,7 @@ public interface UserAnalyticsRepository extends JpaRepository<User, Long> {
 
     @Query(value = """
             SELECT
-                u.id AS user_id,
+                u.user_id,
                 to_char(u.created_date AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Baku', 'YYYY-MM-DD') AS day
             FROM users u
             JOIN roles r ON r.id = u.role_id
