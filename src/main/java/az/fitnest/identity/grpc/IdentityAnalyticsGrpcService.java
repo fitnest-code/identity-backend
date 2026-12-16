@@ -107,6 +107,17 @@ public class IdentityAnalyticsGrpcService
         responseObserver.onCompleted();
     }
 
+    @Override
+    public void getPlatforms(GetPlatformsRequest request, StreamObserver<GetPlatformsResponse> responseObserver) {
+        GetPlatformsResponse.Builder response = GetPlatformsResponse.newBuilder();
+        if (request.getUserIdsCount() > 0) {
+            userAnalyticsRepository.getPlatforms(request.getUserIdsList()).forEach(p -> response.addPlatforms(
+                    UserPlatform.newBuilder().setUserId(p.getUserId()).setPlatform(p.getPlatform())));
+        }
+        responseObserver.onNext(response.build());
+        responseObserver.onCompleted();
+    }
+
     private static LocalDateTime startOfDayUtc(LocalDate bakuDay) {
         return bakuDay.atStartOfDay(ZoneId.of("Asia/Baku")).withZoneSameInstant(ZoneOffset.UTC).toLocalDateTime();
     }
