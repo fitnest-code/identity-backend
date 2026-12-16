@@ -1,5 +1,6 @@
 package az.fitnest.identity.model.entity;
 
+import az.fitnest.identity.landing.LandingChangeListener;
 import az.fitnest.identity.model.enums.UserStatus;
 
 import az.fitnest.identity.model.enums.LegalDocumentType;
@@ -10,6 +11,7 @@ import lombok.*;
 import java.time.LocalDateTime;
 
 @Entity
+@EntityListeners(LandingChangeListener.class)
 @Table(name = "legal_documents", indexes = {
         @Index(name = "idx_legal_docs_type_lang_active", columnList = "type, language, is_active"),
         @Index(name = "idx_legal_docs_type_active", columnList = "type, is_active")
