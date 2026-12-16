@@ -375,8 +375,8 @@ public class AuthServiceImpl implements AuthService {
             authTokenRepository.deleteByJti(jti);
             userRepository.markNoSessionsIfNone(userId, SessionStatus.NO_SESSIONS);
 
-            // Drop push eligibility so logged-out users are excluded from broadcasts
-            publishUserEvent("USER_LOGGED_OUT", userId);
+            // Drop push eligibility of the device that logged out, so it is excluded from broadcasts
+            publishUserEvent("USER_LOGGED_OUT", userId, deviceType);
         } catch (JwtException e) {
             // Only catch JWT related issues, let others bubble up or handle specifically
             throw new UnauthorizedException("error.auth.invalid_token");
@@ -385,8 +385,8 @@ public class AuthServiceImpl implements AuthService {
         }
     }
 
-    private void publishUserEvent(String eventType, Long userId) {
-        UserEvent event = new UserEvent(eventType, userId, System.currentTimeMillis());
+    private void publishUserEvent(String eventType, Long userId, String deviceType) {
+        UserEvent event = new UserEvent(eventType, userId, deviceType, System.currentTimeMillis());
         kafkaTemplate.send("user-events", userId.toString(), event)
                 .whenComplete((result, ex) -> {
                     if (ex != null) {
@@ -395,7 +395,7 @@ public class AuthServiceImpl implements AuthService {
                 });
     }
 
-    private record UserEvent(String eventType, Long userId, long timestamp) {
+    private record UserEvent(String eventType, Long userId, String deviceType, long timestamp) {
     }
 
     @Override
