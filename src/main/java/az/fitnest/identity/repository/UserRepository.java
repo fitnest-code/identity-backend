@@ -64,14 +64,6 @@ public interface UserRepository extends JpaRepository<User, Long> {
                                   @Param("excludedStatus") UserStatus excludedStatus,
                                   Pageable pageable);
 
-    @Modifying
-    @Transactional
-    @Query("""
-                UPDATE User u SET u.status = 'INACTIVE', u.inactiveAt = :now
-                WHERE u.status != 'INACTIVE' AND u.role.name != 'ROLE_ADMIN'
-            """)
-    int deactivateAllNonAdmins(@Param("now") Instant now);
-
     @Query("""
                 SELECT u.id FROM User u
                 WHERE u.status = 'INACTIVE' AND u.inactiveAt < :threshold

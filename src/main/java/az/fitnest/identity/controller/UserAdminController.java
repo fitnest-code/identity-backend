@@ -36,24 +36,6 @@ public class UserAdminController {
     private final UserProfileGrpcClient userProfileGrpcClient;
     private final DeviceService deviceService;
 
-    @Operation(summary = "İstifadəçi rolunu dəyişdirin", description = "Müəyyən edilmiş istifadəçiyə yeni rol təyin edir. ADMIN rolu tələb olunur.")
-    @PreAuthorize("hasRole('ADMIN')")
-    @PatchMapping("/{userId}/role")
-    public ResponseEntity<Void> updateUserRole(
-            @PathVariable Long userId,
-            @RequestParam String roleName) {
-        userService.updateUserRole(userId, roleName);
-        return ResponseEntity.ok().build();
-    }
-
-    @Operation(summary = "BÜTÜN istifadəçiləri deaktiv edin (Kritik)", description = "Sistemdəki bütün istifadəçi hesablarını deaktiv edir. Bu əməliyyat yalnız ADMIN tərəfindən həyata keçirilə bilər.")
-    @PreAuthorize("hasRole('ADMIN')")
-    @DeleteMapping("/all")
-    public ResponseEntity<Void> deactivateAllUsers() {
-        userService.deactivateAllUsers();
-        return ResponseEntity.noContent().build();
-    }
-
     @Operation(summary = "İstifadəçi profil detallarını əldə edin", description = "İstifadəçi ID-si ilə profil detallarını qaytarır.")
     @PreAuthorize("hasRole('ADMIN')")
     @GetMapping("/{userId}/profile")

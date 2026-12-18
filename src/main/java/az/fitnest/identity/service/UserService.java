@@ -37,8 +37,6 @@ public interface UserService {
 
     Page<az.fitnest.identity.dto.response.UserResponse> getAllUsersMapped(int page, int size);
 
-    void deactivateAllUsers();
-
     User updateSessionStatus(Long userId, az.fitnest.identity.model.enums.SessionStatus sessionStatus);
 
     az.fitnest.identity.dto.response.OtpSendResponse requestEmailChange(Long userId, String newEmail);

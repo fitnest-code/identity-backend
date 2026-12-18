@@ -347,12 +347,6 @@ public class UserServiceImpl implements UserService {
         publishUserEvent("ACCOUNT_DEACTIVATED", userId);
     }
 
-    @Transactional
-    @Override
-    public void deactivateAllUsers() {
-        userRepository.deactivateAllNonAdmins(java.time.Instant.now());
-    }
-
     @Scheduled(cron = "0 0 2 * * *")
     public void deleteInactiveAccountsAfter30Days() {
         Instant threshold = Instant.now().minusSeconds(30 * 24 * 60 * 60);
