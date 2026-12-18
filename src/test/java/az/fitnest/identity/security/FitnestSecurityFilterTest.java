@@ -93,7 +93,8 @@ public class FitnestSecurityFilterTest {
         filter.doFilterInternal(request, response, filterChain);
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
         assertNotNull(auth);
-        assertTrue(auth.getAuthorities().stream().noneMatch(a -> a.getAuthority().equals("ROLE_ADMIN")));
+        // Tester role keeps admin rights, as in catalog-backend.
+        assertTrue(auth.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN")));
     }
 
     @Test

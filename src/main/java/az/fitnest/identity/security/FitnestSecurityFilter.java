@@ -79,6 +79,11 @@ public class FitnestSecurityFilter extends OncePerRequestFilter {
 
     private void authenticate(Object principal, List<String> roles, HttpServletRequest request) {
         List<String> finalRoles = new ArrayList<>(roles);
+        // TEST is the admins' own tester role (listed as admin in the panel, granted only by an admin):
+        // same rule as catalog-backend's filter, so a tester has the same rights in every service.
+        if ((finalRoles.contains("ROLE_TEST") || finalRoles.contains("TEST")) && !finalRoles.contains("ROLE_ADMIN")) {
+            finalRoles.add("ROLE_ADMIN");
+        }
         if (request.getRequestURI().startsWith("/api/v1/internal") &&
                 !finalRoles.contains("ROLE_INTERNAL")) {
             finalRoles.add("ROLE_INTERNAL");
