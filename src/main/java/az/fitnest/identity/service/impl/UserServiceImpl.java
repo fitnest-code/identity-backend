@@ -25,7 +25,6 @@ import az.fitnest.identity.util.MobileNumberUtils;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -68,7 +67,6 @@ public class UserServiceImpl implements UserService {
     @org.springframework.context.annotation.Lazy
     private UserService self;
 
-    @CacheEvict(value = "users", key = "#userId")
     @Transactional
     @Override
     public User updateUserRole(Long userId, String roleName) {
@@ -174,7 +172,6 @@ public class UserServiceImpl implements UserService {
                 });
     }
 
-    @CacheEvict(value = "users", key = "#userId")
     @Transactional
     @Override
     public User updateUserProfile(Long userId, UpdateUserProfileCommandRequest command) {
@@ -294,7 +291,6 @@ public class UserServiceImpl implements UserService {
         return saved;
     }
 
-    @CacheEvict(value = "users", key = "#userId")
     @Transactional
     @Override
     public User updateSetupRequired(Long userId, boolean setupRequired) {
@@ -316,7 +312,6 @@ public class UserServiceImpl implements UserService {
         }
     }
 
-    @CacheEvict(value = "users", key = "#userId")
     @Transactional
     @Override
     public User updateLanguage(Long userId, String language) {
@@ -329,7 +324,6 @@ public class UserServiceImpl implements UserService {
         return user;
     }
 
-    @CacheEvict(value = "users", key = "#userId")
     @Transactional
     @Override
     public void deactivateAccount(Long userId, az.fitnest.identity.dto.request.DeactivateAccountRequest request) {
@@ -337,7 +331,6 @@ public class UserServiceImpl implements UserService {
         deactivateUser(userId, reason != null && !reason.isBlank() ? reason : "Self-deactivation");
     }
 
-    @CacheEvict(value = "users", key = "#userId")
     @Transactional
     @Override
     public void deactivateUser(Long userId, String reason) {
@@ -433,7 +426,6 @@ public class UserServiceImpl implements UserService {
         redisTokenService.removeAllSessions(event.userId());
     }
 
-    @CacheEvict(value = "users", key = "#userId")
     @Transactional
     @Override
     public void deleteAccount(Long userId) {
@@ -719,7 +711,6 @@ public class UserServiceImpl implements UserService {
 
     @Override
     @Transactional
-    @CacheEvict(value = "users", key = "#userId")
     public void blockUser(Long userId) {
         User user = getUserOrThrow(userId);
         if (testUserHelper.isTestUser(user)) {
@@ -738,7 +729,6 @@ public class UserServiceImpl implements UserService {
 
     @Override
     @Transactional
-    @CacheEvict(value = "users", key = "#userId")
     public void unblockUser(Long userId) {
         User user = getUserOrThrow(userId);
         user.setStatus(UserStatus.ACTIVE);
@@ -766,7 +756,6 @@ public class UserServiceImpl implements UserService {
 
     @Override
     @Transactional
-    @CacheEvict(value = "users", key = "#userId")
     public void hardDeleteUser(Long userId) {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("error.resource.not_found", "RESOURCE_NOT_FOUND"));
