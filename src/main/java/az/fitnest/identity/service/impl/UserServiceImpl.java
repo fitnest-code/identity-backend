@@ -1,6 +1,5 @@
 package az.fitnest.identity.service.impl;
 
-import az.fitnest.identity.client.UserSubscriptionGrpcClient;
 import az.fitnest.identity.dto.request.OtpSendRequest;
 import az.fitnest.identity.dto.request.UpdateUserProfileCommandRequest;
 import az.fitnest.identity.dto.response.UserResponse;
@@ -55,7 +54,6 @@ public class UserServiceImpl implements UserService {
     private final PasswordService passwordService;
     private final OtpService otpService;
     private final az.fitnest.identity.service.PhoneVerifiedEventPublisher phoneVerifiedEventPublisher;
-    private final UserSubscriptionGrpcClient userSubscriptionGrpcClient;
     private final UserResponseMapper userResponseMapper;
     private final az.fitnest.identity.service.UserProfileGrpcClient userProfileGrpcClient;
     private final UserDeviceRepository userDeviceRepository;
@@ -517,137 +515,6 @@ public class UserServiceImpl implements UserService {
                 });
     }
 
-    @Transactional(readOnly = true)
-    @Override
-    public Page<UserResponse> getAllUsersMapped(int page, int size) {
-        size = Math.min(size, 100);
-        return userRepository.findAll(PageRequest.of(Math.max(0, page - 1), size))
-                .map(userResponseMapper::toResponse);
-    }
-
-    @Transactional(readOnly = true)
-    @Override
-    public Page<UserResponse> searchUsers(int page, int size, Long id, String name, String surname, String email,
-                                          String mobile) {
-        size = Math.min(size, 100);
-        Pageable pageable = PageRequest.of(Math.max(0, page - 1), size);
-        return userRepository.searchUsers(id, name, surname, email, mobile, pageable)
-                .map(userResponseMapper::toResponse);
-    }
-
-    @Transactional(readOnly = true)
-    @Override
-    public Page<UserResponse> searchUsersAdvanced(int page, int size, String query, Long packageID,
-                                                  Integer durationMonths) {
-        size = Math.min(size, 100);
-        Pageable pageable = PageRequest.of(Math.max(0, page - 1), size);
-
-        QueryParams params = parseQuery(query);
-        List<Long> subscriptionUserIds = resolveSubscriptionFilteredIds(packageID, durationMonths, null);
-
-        if (subscriptionUserIds != null && subscriptionUserIds.isEmpty()) {
-            return Page.empty(pageable);
-        }
-
-        Page<User> userPage = userRepository.searchUsersAdvanced(
-                params.id(), params.name(), params.surname(), params.email(), params.mobile(),
-                subscriptionUserIds, null, pageable);
-
-        return userPage.map(userResponseMapper::toResponse);
-    }
-
-    @Transactional(readOnly = true)
-    @Override
-    public Page<az.fitnest.identity.dto.response.AdminUserResponse> getAdminUsers(
-            int page, int size, String query, Long packageID, Integer durationMonths, String type, String roles) {
-        size = Math.min(size, 100);
-        Pageable pageable = PageRequest.of(Math.max(0, page - 1), size);
-
-        QueryParams params = parseQuery(query);
-        List<Long> subscriptionUserIds = resolveSubscriptionFilteredIds(packageID, durationMonths, type);
-
-        if (subscriptionUserIds != null && subscriptionUserIds.isEmpty()) {
-            return Page.empty(pageable);
-        }
-
-        String roleName = (roles != null && !roles.isBlank()) ? roles.strip() : null;
-
-        Page<User> userPage = userRepository.searchUsersAdvanced(
-                params.id(), params.name(), params.surname(), params.email(), params.mobile(),
-                subscriptionUserIds, roleName, pageable);
-
-        return userPage.map(user -> {
-            String subscriptionStatus = null;
-            try {
-                var sub = userSubscriptionGrpcClient.getActiveSubscription(user.getId());
-                subscriptionStatus = (sub != null && !sub.getSubscriptionStatus().isEmpty())
-                        ? sub.getSubscriptionStatus()
-                        : null;
-            } catch (Exception e) {
-                log.warn("Failed to fetch subscription for user {}: {}", user.getId(), e.getMessage());
-            }
-            return new az.fitnest.identity.dto.response.AdminUserResponse(
-                    user.getId(), null, null, user.getMobile(), null,
-                    user.getStatus() != null ? user.getStatus().name() : null,
-                    subscriptionStatus);
-        });
-    }
-
-    private List<Long> resolveSubscriptionFilteredIds(Long packageID, Integer durationMonths, String type) {
-        List<Long> ids = null;
-        if (packageID != null) {
-            ids = intersect(ids, userSubscriptionGrpcClient.getUserIdsByPackageId(packageID));
-        }
-        if (durationMonths != null) {
-            ids = intersect(ids, userSubscriptionGrpcClient.getUserIdsByDurationMonths(durationMonths));
-        }
-        if (type != null && !type.isBlank()) {
-            ids = intersect(ids, userSubscriptionGrpcClient.getUserIdsByType(type));
-        }
-        return ids;
-    }
-
-    private List<Long> intersect(List<Long> list1, List<Long> list2) {
-        if (list1 == null)
-            return list2;
-        if (list2 == null)
-            return list1;
-        list1.retainAll(list2);
-        return list1;
-    }
-
-    private QueryParams parseQuery(String query) {
-        Long id = null;
-        String name = null, surname = null, email = null, mobile = null;
-        if (query != null && !query.isBlank()) {
-            if (!query.contains("=")) {
-                String generic = query.trim();
-                name = surname = email = mobile = generic;
-            } else {
-                for (String part : query.split(";")) {
-                    String[] kv = part.split("=", 2);
-                    if (kv.length == 2) {
-                        String key = kv[0].trim().toLowerCase();
-                        String value = kv[1].trim();
-                        switch (key) {
-                            case "id" -> {
-                                try {
-                                    id = Long.parseLong(value);
-                                } catch (NumberFormatException ignored) {
-                                }
-                            }
-                            case "name" -> name = value;
-                            case "surname" -> surname = value;
-                            case "email" -> email = value;
-                            case "mobile" -> mobile = value;
-                        }
-                    }
-                }
-            }
-        }
-        return new QueryParams(id, name, surname, email, mobile);
-    }
-
     @Override
     @Transactional
     public az.fitnest.identity.dto.response.OtpSendResponse resendMobileChangeOtp(Long userId, String otpSessionId) {
@@ -682,8 +549,6 @@ public class UserServiceImpl implements UserService {
         }
     }
 
-    private record QueryParams(Long id, String name, String surname, String email, String mobile) {
-    }
 
     private record UserEvent(String eventType, Long userId, long timestamp) {
     }

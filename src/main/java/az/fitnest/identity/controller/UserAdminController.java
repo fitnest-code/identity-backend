@@ -125,22 +125,6 @@ public class UserAdminController {
         return ResponseEntity.ok().build();
     }
 
-    @Operation(summary = "Admin istifadəçi siyahısı", description = "Filtrlərlə istifadəçiləri siyahılar. roles parametri ilə rol üzrə filter edilə bilər. ADMIN rolu tələb olunur.")
-    @PreAuthorize("hasRole('ADMIN')")
-    @GetMapping
-    public ResponseEntity<az.fitnest.identity.dto.PaginatedResponse<az.fitnest.identity.dto.response.AdminUserResponse>> getAdminUsers(
-            @RequestParam(defaultValue = "1") int page,
-            @RequestParam(defaultValue = "20") int size,
-            @RequestParam(required = false) String query,
-            @RequestParam(required = false) Long packageID,
-            @RequestParam(required = false) Integer durationMonths,
-            @RequestParam(required = false) String type,
-            @RequestParam(required = false) String roles) {
-
-        var result = userService.getAdminUsers(page, size, query, packageID, durationMonths, type, roles);
-        return ResponseEntity.ok(az.fitnest.identity.dto.PaginatedResponse.of(result));
-    }
-
     @Operation(summary = "İstifadəçini qalıcı olaraq silin", description = "İstifadəçini bütün token və sessiyaları ilə birlikdə DB-dən fiziki olaraq silir. Bu əməliyyat geri alına bilməz. Yalnız ADMIN rolu tələb olunur.")
     @ApiResponse(responseCode = "204", description = "İstifadəçi uğurla silindi")
     @ApiResponse(responseCode = "404", description = "İstifadəçi tapılmadı")
