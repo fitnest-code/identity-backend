@@ -323,11 +323,22 @@ public class UserGrpcService extends UserServiceGrpc.UserServiceImplBase {
             } else {
                 userIds = userRepository.findUserIdsByRoleNames(roleNames);
             }
+            if (request.getStatusesCount() > 0) {
+                java.util.List<az.fitnest.identity.model.enums.UserStatus> statuses = request.getStatusesList().stream()
+                        .map(az.fitnest.identity.model.enums.UserStatus::valueOf)
+                        .toList();
+                java.util.Set<Long> inStatus = new java.util.HashSet<>(userRepository.findUserIdsByStatusIn(statuses));
+                userIds = userIds.stream().filter(inStatus::contains).toList();
+            }
             az.fitnest.user.grpc.GetUserIdsByRolesResponse response = az.fitnest.user.grpc.GetUserIdsByRolesResponse.newBuilder()
                     .addAllUserIds(userIds)
                     .build();
             responseObserver.onNext(response);
             responseObserver.onCompleted();
+        } catch (IllegalArgumentException e) {
+            responseObserver.onError(io.grpc.Status.INVALID_ARGUMENT
+                    .withDescription("Unknown user status: " + e.getMessage())
+                    .asException());
         } catch (Exception e) {
             log.error("Error in getUserIdsByRoles: {}", e.getMessage(), e);
             responseObserver.onError(io.grpc.Status.INTERNAL

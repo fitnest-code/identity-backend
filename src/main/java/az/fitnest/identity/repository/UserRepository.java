@@ -105,6 +105,9 @@ public interface UserRepository extends JpaRepository<User, Long> {
     @Query("SELECT u.id FROM User u WHERE u.role.name IN :roleNames")
     List<Long> findUserIdsByRoleNames(@Param("roleNames") List<String> roleNames);
 
+    @Query("SELECT u.id FROM User u WHERE u.status IN :statuses")
+    List<Long> findUserIdsByStatusIn(@Param("statuses") List<az.fitnest.identity.model.enums.UserStatus> statuses);
+
     @Query("""
         SELECT u.id FROM User u
         WHERE u.role.name IN :roleNames
