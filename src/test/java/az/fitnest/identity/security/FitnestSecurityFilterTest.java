@@ -61,7 +61,7 @@ public class FitnestSecurityFilterTest {
         String token = "valid-jwt-token";
         when(request.getRequestURI()).thenReturn("/api/v1/auth/me");
         when(request.getHeader("Authorization")).thenReturn("Bearer " + token);
-        when(jwtService.parseUserId(token)).thenReturn(123L);
+        when(jwtService.parseUserId(token, "access")).thenReturn(123L);
         when(jwtService.parseRoles(token)).thenReturn(java.util.List.of("ROLE_USER"));
 
         filter.doFilterInternal(request, response, filterChain);
@@ -73,6 +73,27 @@ public class FitnestSecurityFilterTest {
                 .anyMatch(a -> a.getAuthority().equals("ROLE_USER")));
 
         verify(filterChain).doFilter(request, response);
+    }
+
+    @Test
+    void shouldRejectNonAccessTokenAndNotMapTestRoleToAdmin() throws ServletException, IOException {
+        String refresh = "refresh-token";
+        when(request.getRequestURI()).thenReturn("/api/v1/auth/me");
+        when(request.getHeader("Authorization")).thenReturn("Bearer " + refresh);
+        when(jwtService.parseUserId(refresh, "access")).thenThrow(new IllegalArgumentException("Invalid JWT token type"));
+
+        filter.doFilterInternal(request, response, filterChain);
+        assertNull(SecurityContextHolder.getContext().getAuthentication());
+
+        String test = "test-token";
+        when(request.getHeader("Authorization")).thenReturn("Bearer " + test);
+        when(jwtService.parseUserId(test, "access")).thenReturn(9L);
+        when(jwtService.parseRoles(test)).thenReturn(java.util.List.of("ROLE_TEST"));
+
+        filter.doFilterInternal(request, response, filterChain);
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        assertNotNull(auth);
+        assertTrue(auth.getAuthorities().stream().noneMatch(a -> a.getAuthority().equals("ROLE_ADMIN")));
     }
 
     @Test
@@ -101,7 +122,7 @@ public class FitnestSecurityFilterTest {
         when(request.getRequestURI()).thenReturn("/api/v1/internal/users/3");
         when(request.getHeader("Authorization")).thenReturn("Bearer " + token);
         when(request.getHeader("X-User-Id")).thenReturn("3");
-        when(jwtService.parseUserId(token)).thenReturn(3L);
+        when(jwtService.parseUserId(token, "access")).thenReturn(3L);
         when(jwtService.parseRoles(token)).thenReturn(java.util.List.of("ROLE_USER"));
 
         filter.doFilterInternal(request, response, filterChain);

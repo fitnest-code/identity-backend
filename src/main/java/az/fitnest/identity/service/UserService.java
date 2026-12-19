@@ -35,10 +35,6 @@ public interface UserService {
 
     void resetUserPasswordDirectly(Long userId, String newPassword);
 
-    Page<az.fitnest.identity.dto.response.UserResponse> getAllUsersMapped(int page, int size);
-
-    void deactivateAllUsers();
-
     User updateSessionStatus(Long userId, az.fitnest.identity.model.enums.SessionStatus sessionStatus);
 
     az.fitnest.identity.dto.response.OtpSendResponse requestEmailChange(Long userId, String newEmail);
@@ -52,12 +48,6 @@ public interface UserService {
     void deleteAccount(Long userId);
 
     void deleteRole(Long roleId);
-
-    Page<az.fitnest.identity.dto.response.UserResponse> searchUsers(int page, int size, Long id, String name, String surname, String email, String mobile);
-
-    Page<az.fitnest.identity.dto.response.UserResponse> searchUsersAdvanced(int page, int size, String query, Long packageID, Integer durationMonths);
-
-    Page<az.fitnest.identity.dto.response.AdminUserResponse> getAdminUsers(int page, int size, String query, Long packageID, Integer durationMonths, String type, String roles);
 
     az.fitnest.identity.dto.response.OtpSendResponse resendEmailChangeOtp(Long userId, String otpSessionId);
 

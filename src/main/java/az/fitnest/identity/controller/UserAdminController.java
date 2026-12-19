@@ -36,24 +36,6 @@ public class UserAdminController {
     private final UserProfileGrpcClient userProfileGrpcClient;
     private final DeviceService deviceService;
 
-    @Operation(summary = "İstifadəçi rolunu dəyişdirin", description = "Müəyyən edilmiş istifadəçiyə yeni rol təyin edir. ADMIN rolu tələb olunur.")
-    @PreAuthorize("hasRole('ADMIN')")
-    @PatchMapping("/{userId}/role")
-    public ResponseEntity<Void> updateUserRole(
-            @PathVariable Long userId,
-            @RequestParam String roleName) {
-        userService.updateUserRole(userId, roleName);
-        return ResponseEntity.ok().build();
-    }
-
-    @Operation(summary = "BÜTÜN istifadəçiləri deaktiv edin (Kritik)", description = "Sistemdəki bütün istifadəçi hesablarını deaktiv edir. Bu əməliyyat yalnız ADMIN tərəfindən həyata keçirilə bilər.")
-    @PreAuthorize("hasRole('ADMIN')")
-    @DeleteMapping("/all")
-    public ResponseEntity<Void> deactivateAllUsers() {
-        userService.deactivateAllUsers();
-        return ResponseEntity.noContent().build();
-    }
-
     @Operation(summary = "İstifadəçi profil detallarını əldə edin", description = "İstifadəçi ID-si ilə profil detallarını qaytarır.")
     @PreAuthorize("hasRole('ADMIN')")
     @GetMapping("/{userId}/profile")
@@ -141,22 +123,6 @@ public class UserAdminController {
             @RequestBody az.fitnest.identity.dto.request.ChangeUserRoleRequest request) {
         userService.changeUserRole(userId, request.role());
         return ResponseEntity.ok().build();
-    }
-
-    @Operation(summary = "Admin istifadəçi siyahısı", description = "Filtrlərlə istifadəçiləri siyahılar. roles parametri ilə rol üzrə filter edilə bilər. ADMIN rolu tələb olunur.")
-    @PreAuthorize("hasRole('ADMIN')")
-    @GetMapping
-    public ResponseEntity<az.fitnest.identity.dto.PaginatedResponse<az.fitnest.identity.dto.response.AdminUserResponse>> getAdminUsers(
-            @RequestParam(defaultValue = "1") int page,
-            @RequestParam(defaultValue = "20") int size,
-            @RequestParam(required = false) String query,
-            @RequestParam(required = false) Long packageID,
-            @RequestParam(required = false) Integer durationMonths,
-            @RequestParam(required = false) String type,
-            @RequestParam(required = false) String roles) {
-
-        var result = userService.getAdminUsers(page, size, query, packageID, durationMonths, type, roles);
-        return ResponseEntity.ok(az.fitnest.identity.dto.PaginatedResponse.of(result));
     }
 
     @Operation(summary = "İstifadəçini qalıcı olaraq silin", description = "İstifadəçini bütün token və sessiyaları ilə birlikdə DB-dən fiziki olaraq silir. Bu əməliyyat geri alına bilməz. Yalnız ADMIN rolu tələb olunur.")

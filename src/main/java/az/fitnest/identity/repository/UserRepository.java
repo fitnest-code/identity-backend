@@ -64,14 +64,6 @@ public interface UserRepository extends JpaRepository<User, Long> {
                                   @Param("excludedStatus") UserStatus excludedStatus,
                                   Pageable pageable);
 
-    @Modifying
-    @Transactional
-    @Query("""
-                UPDATE User u SET u.status = 'INACTIVE', u.inactiveAt = :now
-                WHERE u.status != 'INACTIVE' AND u.role.name != 'ROLE_ADMIN'
-            """)
-    int deactivateAllNonAdmins(@Param("now") Instant now);
-
     @Query("""
                 SELECT u.id FROM User u
                 WHERE u.status = 'INACTIVE' AND u.inactiveAt < :threshold
@@ -104,35 +96,6 @@ public interface UserRepository extends JpaRepository<User, Long> {
     void deleteInactiveUsersBefore(@Param("threshold") Instant threshold);
 
     boolean existsByRole(Role role);
-
-    @Query(value = """
-            SELECT u.* FROM users u
-            JOIN roles r ON u.role_id = r.id
-            WHERE (:id IS NULL OR u.user_id = :id)
-              AND (:mobile IS NULL OR u.mobile LIKE :mobile || '%')
-              AND (:userIds IS NULL OR u.user_id IN :userIds)
-              AND (:roleName IS NULL OR r.name IN (select trim(s) from unnest(string_to_array(:roleName, ',')) s))
-        """, nativeQuery = true)
-    Page<User> searchUsersAdvanced(@Param("id") Long id,
-                                   @Param("name") String name,
-                                   @Param("surname") String surname,
-                                   @Param("email") String email,
-                                   @Param("mobile") String mobile,
-                                   @Param("userIds") List<Long> userIds,
-                                   @Param("roleName") String roleName,
-                                   Pageable pageable);
-
-    @Query(value = """
-                SELECT * FROM users u1_0
-                WHERE (:id IS NULL OR u1_0.user_id = :id)
-                  AND (:mobile IS NULL OR u1_0.mobile LIKE :mobile || '%')
-            """, nativeQuery = true)
-    Page<User> searchUsers(@Param("id") Long id,
-                           @Param("name") String name,
-                           @Param("surname") String surname,
-                           @Param("email") String email,
-                           @Param("mobile") String mobile,
-                           Pageable pageable);
 
     Page<User> findByIdIn(List<Long> userIds, Pageable pageable);
 

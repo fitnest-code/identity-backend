@@ -63,10 +63,10 @@ public interface UserAnalyticsRepository extends JpaRepository<User, Long> {
     List<GrowthProjection> getWeeklyCustomerGrowth();
 
     // ── Customer Growth: günlük bölgü ────────────────────────────────────────
-    // created_date is stored in UTC, the dashboard's days are Baku days.
+    // created_date is timestamptz; the dashboard's days are Baku days.
     @Query(value = """
             SELECT
-                to_char(u.created_date AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Baku', 'YYYY-MM-DD') AS period_label,
+                to_char(u.created_date AT TIME ZONE 'Asia/Baku', 'YYYY-MM-DD') AS period_label,
                 COUNT(*)::bigint AS new_customers,
                 COUNT(*) FILTER (WHERE u.status = 'ACTIVE')::bigint AS active_customers
             FROM users u
@@ -81,7 +81,7 @@ public interface UserAnalyticsRepository extends JpaRepository<User, Long> {
     @Query(value = """
             SELECT
                 u.user_id,
-                to_char(u.created_date AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Baku', 'YYYY-MM-DD') AS day
+                to_char(u.created_date AT TIME ZONE 'Asia/Baku', 'YYYY-MM-DD') AS day
             FROM users u
             JOIN roles r ON r.id = u.role_id
             WHERE u.created_date >= :start AND u.created_date < :end

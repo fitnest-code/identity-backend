@@ -11,10 +11,12 @@ import az.fitnest.identity.security.RedisTokenService;
 import az.fitnest.identity.service.impl.TestUserHelper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.util.Map;
 
 @Slf4j
 @Service
@@ -26,6 +28,7 @@ public class DeviceService {
     private final RedisTokenService redisTokenService;
     private final AuthTokenRepository authTokenRepository;
     private final TestUserHelper testUserHelper;
+    private final KafkaTemplate<String, Object> kafkaTemplate;
 
     @Transactional
     public User validateAndBindDeviceForLogin(User user, String deviceId, String deviceType, boolean deviceIdRequired) {
@@ -67,6 +70,7 @@ public class DeviceService {
         if (!reqDeviceId.equals(user.getDeviceId())) {
             user.setDeviceId(reqDeviceId);
             user = userRepository.save(user);
+            publishDeviceChanged(user.getId());
         }
 
         return user;
@@ -102,6 +106,7 @@ public class DeviceService {
             if (!reqDeviceId.equals(user.getDeviceId())) {
                 user.setDeviceId(reqDeviceId);
                 user = userRepository.save(user);
+                publishDeviceChanged(user.getId());
             }
             return user;
         }
@@ -151,7 +156,28 @@ public class DeviceService {
 
         // Revoke all existing tokens in DB
         authTokenRepository.deleteByUserId(userId);
+        publishDeviceChanged(userId);
         log.info("Revoked all sessions for user {}", userId);
+    }
+
+    /**
+     * Tells notifications-backend to stop push on the phone used until now. The new phone may never
+     * register for push (no permission on iOS), so its registration cannot be relied on for that.
+     */
+    private void publishDeviceChanged(Long userId) {
+        try {
+            kafkaTemplate.send("user-events", userId.toString(), Map.of(
+                            "eventType", "USER_DEVICE_CHANGED",
+                            "userId", userId,
+                            "timestamp", System.currentTimeMillis()))
+                    .whenComplete((result, ex) -> {
+                        if (ex != null) {
+                            log.error("Failed to publish USER_DEVICE_CHANGED for userId={}", userId, ex);
+                        }
+                    });
+        } catch (Exception e) {
+            log.error("Failed to publish USER_DEVICE_CHANGED for userId={}", userId, e); // must not break the login
+        }
     }
 
     public boolean isDeviceKnown(Long userId, String deviceId) {

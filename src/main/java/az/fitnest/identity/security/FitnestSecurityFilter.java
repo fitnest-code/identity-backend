@@ -36,7 +36,7 @@ public class FitnestSecurityFilter extends OncePerRequestFilter {
         if (authHeader != null && authHeader.startsWith("Bearer ")) {
             try {
                 String token = authHeader.substring(7);
-                Long userId = jwtService.parseUserId(token);
+                Long userId = jwtService.parseUserId(token, "access");
                 List<String> roles = jwtService.parseRoles(token);
 
                 authenticate(userId, roles, request);
@@ -79,11 +79,6 @@ public class FitnestSecurityFilter extends OncePerRequestFilter {
 
     private void authenticate(Object principal, List<String> roles, HttpServletRequest request) {
         List<String> finalRoles = new ArrayList<>(roles);
-        if (finalRoles.contains("ROLE_TEST") || finalRoles.contains("TEST")) {
-            if (!finalRoles.contains("ROLE_ADMIN")) {
-                finalRoles.add("ROLE_ADMIN");
-            }
-        }
         if (request.getRequestURI().startsWith("/api/v1/internal") &&
                 !finalRoles.contains("ROLE_INTERNAL")) {
             finalRoles.add("ROLE_INTERNAL");

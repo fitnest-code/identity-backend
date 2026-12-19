@@ -1,6 +1,5 @@
 package az.fitnest.identity.service.impl;
 
-import az.fitnest.identity.client.UserSubscriptionGrpcClient;
 import az.fitnest.identity.dto.request.OtpSendRequest;
 import az.fitnest.identity.dto.request.UpdateUserProfileCommandRequest;
 import az.fitnest.identity.dto.response.UserResponse;
@@ -25,7 +24,6 @@ import az.fitnest.identity.util.MobileNumberUtils;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -56,7 +54,6 @@ public class UserServiceImpl implements UserService {
     private final PasswordService passwordService;
     private final OtpService otpService;
     private final az.fitnest.identity.service.PhoneVerifiedEventPublisher phoneVerifiedEventPublisher;
-    private final UserSubscriptionGrpcClient userSubscriptionGrpcClient;
     private final UserResponseMapper userResponseMapper;
     private final az.fitnest.identity.service.UserProfileGrpcClient userProfileGrpcClient;
     private final UserDeviceRepository userDeviceRepository;
@@ -68,7 +65,6 @@ public class UserServiceImpl implements UserService {
     @org.springframework.context.annotation.Lazy
     private UserService self;
 
-    @CacheEvict(value = "users", key = "#userId")
     @Transactional
     @Override
     public User updateUserRole(Long userId, String roleName) {
@@ -174,7 +170,6 @@ public class UserServiceImpl implements UserService {
                 });
     }
 
-    @CacheEvict(value = "users", key = "#userId")
     @Transactional
     @Override
     public User updateUserProfile(Long userId, UpdateUserProfileCommandRequest command) {
@@ -294,7 +289,6 @@ public class UserServiceImpl implements UserService {
         return saved;
     }
 
-    @CacheEvict(value = "users", key = "#userId")
     @Transactional
     @Override
     public User updateSetupRequired(Long userId, boolean setupRequired) {
@@ -316,7 +310,6 @@ public class UserServiceImpl implements UserService {
         }
     }
 
-    @CacheEvict(value = "users", key = "#userId")
     @Transactional
     @Override
     public User updateLanguage(Long userId, String language) {
@@ -329,7 +322,6 @@ public class UserServiceImpl implements UserService {
         return user;
     }
 
-    @CacheEvict(value = "users", key = "#userId")
     @Transactional
     @Override
     public void deactivateAccount(Long userId, az.fitnest.identity.dto.request.DeactivateAccountRequest request) {
@@ -337,7 +329,6 @@ public class UserServiceImpl implements UserService {
         deactivateUser(userId, reason != null && !reason.isBlank() ? reason : "Self-deactivation");
     }
 
-    @CacheEvict(value = "users", key = "#userId")
     @Transactional
     @Override
     public void deactivateUser(Long userId, String reason) {
@@ -352,12 +343,6 @@ public class UserServiceImpl implements UserService {
 
         authTokenRepository.deleteByUserId(userId);
         publishUserEvent("ACCOUNT_DEACTIVATED", userId);
-    }
-
-    @Transactional
-    @Override
-    public void deactivateAllUsers() {
-        userRepository.deactivateAllNonAdmins(java.time.Instant.now());
     }
 
     @Scheduled(cron = "0 0 2 * * *")
@@ -433,7 +418,6 @@ public class UserServiceImpl implements UserService {
         redisTokenService.removeAllSessions(event.userId());
     }
 
-    @CacheEvict(value = "users", key = "#userId")
     @Transactional
     @Override
     public void deleteAccount(Long userId) {
@@ -531,137 +515,6 @@ public class UserServiceImpl implements UserService {
                 });
     }
 
-    @Transactional(readOnly = true)
-    @Override
-    public Page<UserResponse> getAllUsersMapped(int page, int size) {
-        size = Math.min(size, 100);
-        return userRepository.findAll(PageRequest.of(Math.max(0, page - 1), size))
-                .map(userResponseMapper::toResponse);
-    }
-
-    @Transactional(readOnly = true)
-    @Override
-    public Page<UserResponse> searchUsers(int page, int size, Long id, String name, String surname, String email,
-                                          String mobile) {
-        size = Math.min(size, 100);
-        Pageable pageable = PageRequest.of(Math.max(0, page - 1), size);
-        return userRepository.searchUsers(id, name, surname, email, mobile, pageable)
-                .map(userResponseMapper::toResponse);
-    }
-
-    @Transactional(readOnly = true)
-    @Override
-    public Page<UserResponse> searchUsersAdvanced(int page, int size, String query, Long packageID,
-                                                  Integer durationMonths) {
-        size = Math.min(size, 100);
-        Pageable pageable = PageRequest.of(Math.max(0, page - 1), size);
-
-        QueryParams params = parseQuery(query);
-        List<Long> subscriptionUserIds = resolveSubscriptionFilteredIds(packageID, durationMonths, null);
-
-        if (subscriptionUserIds != null && subscriptionUserIds.isEmpty()) {
-            return Page.empty(pageable);
-        }
-
-        Page<User> userPage = userRepository.searchUsersAdvanced(
-                params.id(), params.name(), params.surname(), params.email(), params.mobile(),
-                subscriptionUserIds, null, pageable);
-
-        return userPage.map(userResponseMapper::toResponse);
-    }
-
-    @Transactional(readOnly = true)
-    @Override
-    public Page<az.fitnest.identity.dto.response.AdminUserResponse> getAdminUsers(
-            int page, int size, String query, Long packageID, Integer durationMonths, String type, String roles) {
-        size = Math.min(size, 100);
-        Pageable pageable = PageRequest.of(Math.max(0, page - 1), size);
-
-        QueryParams params = parseQuery(query);
-        List<Long> subscriptionUserIds = resolveSubscriptionFilteredIds(packageID, durationMonths, type);
-
-        if (subscriptionUserIds != null && subscriptionUserIds.isEmpty()) {
-            return Page.empty(pageable);
-        }
-
-        String roleName = (roles != null && !roles.isBlank()) ? roles.strip() : null;
-
-        Page<User> userPage = userRepository.searchUsersAdvanced(
-                params.id(), params.name(), params.surname(), params.email(), params.mobile(),
-                subscriptionUserIds, roleName, pageable);
-
-        return userPage.map(user -> {
-            String subscriptionStatus = null;
-            try {
-                var sub = userSubscriptionGrpcClient.getActiveSubscription(user.getId());
-                subscriptionStatus = (sub != null && !sub.getSubscriptionStatus().isEmpty())
-                        ? sub.getSubscriptionStatus()
-                        : null;
-            } catch (Exception e) {
-                log.warn("Failed to fetch subscription for user {}: {}", user.getId(), e.getMessage());
-            }
-            return new az.fitnest.identity.dto.response.AdminUserResponse(
-                    user.getId(), null, null, user.getMobile(), null,
-                    user.getStatus() != null ? user.getStatus().name() : null,
-                    subscriptionStatus);
-        });
-    }
-
-    private List<Long> resolveSubscriptionFilteredIds(Long packageID, Integer durationMonths, String type) {
-        List<Long> ids = null;
-        if (packageID != null) {
-            ids = intersect(ids, userSubscriptionGrpcClient.getUserIdsByPackageId(packageID));
-        }
-        if (durationMonths != null) {
-            ids = intersect(ids, userSubscriptionGrpcClient.getUserIdsByDurationMonths(durationMonths));
-        }
-        if (type != null && !type.isBlank()) {
-            ids = intersect(ids, userSubscriptionGrpcClient.getUserIdsByType(type));
-        }
-        return ids;
-    }
-
-    private List<Long> intersect(List<Long> list1, List<Long> list2) {
-        if (list1 == null)
-            return list2;
-        if (list2 == null)
-            return list1;
-        list1.retainAll(list2);
-        return list1;
-    }
-
-    private QueryParams parseQuery(String query) {
-        Long id = null;
-        String name = null, surname = null, email = null, mobile = null;
-        if (query != null && !query.isBlank()) {
-            if (!query.contains("=")) {
-                String generic = query.trim();
-                name = surname = email = mobile = generic;
-            } else {
-                for (String part : query.split(";")) {
-                    String[] kv = part.split("=", 2);
-                    if (kv.length == 2) {
-                        String key = kv[0].trim().toLowerCase();
-                        String value = kv[1].trim();
-                        switch (key) {
-                            case "id" -> {
-                                try {
-                                    id = Long.parseLong(value);
-                                } catch (NumberFormatException ignored) {
-                                }
-                            }
-                            case "name" -> name = value;
-                            case "surname" -> surname = value;
-                            case "email" -> email = value;
-                            case "mobile" -> mobile = value;
-                        }
-                    }
-                }
-            }
-        }
-        return new QueryParams(id, name, surname, email, mobile);
-    }
-
     @Override
     @Transactional
     public az.fitnest.identity.dto.response.OtpSendResponse resendMobileChangeOtp(Long userId, String otpSessionId) {
@@ -696,8 +549,6 @@ public class UserServiceImpl implements UserService {
         }
     }
 
-    private record QueryParams(Long id, String name, String surname, String email, String mobile) {
-    }
 
     private record UserEvent(String eventType, Long userId, long timestamp) {
     }
@@ -719,7 +570,6 @@ public class UserServiceImpl implements UserService {
 
     @Override
     @Transactional
-    @CacheEvict(value = "users", key = "#userId")
     public void blockUser(Long userId) {
         User user = getUserOrThrow(userId);
         if (testUserHelper.isTestUser(user)) {
@@ -738,7 +588,6 @@ public class UserServiceImpl implements UserService {
 
     @Override
     @Transactional
-    @CacheEvict(value = "users", key = "#userId")
     public void unblockUser(Long userId) {
         User user = getUserOrThrow(userId);
         user.setStatus(UserStatus.ACTIVE);
@@ -766,7 +615,6 @@ public class UserServiceImpl implements UserService {
 
     @Override
     @Transactional
-    @CacheEvict(value = "users", key = "#userId")
     public void hardDeleteUser(Long userId) {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("error.resource.not_found", "RESOURCE_NOT_FOUND"));
