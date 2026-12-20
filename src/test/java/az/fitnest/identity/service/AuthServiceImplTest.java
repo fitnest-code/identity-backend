@@ -268,39 +268,59 @@ public class AuthServiceImplTest {
         user.setStatus(UserStatus.ACTIVE);
         user.setSessionStatus(SessionStatus.HAVE_SESSIONS);
         when(userRepository.findById(userId)).thenReturn(java.util.Optional.of(user));
-        when(authTokenRepository.consumeRefreshToken(eq(userId), eq("used-hash"), any())).thenReturn(0);
     }
 
     @Test
-    void refresh_web_retryAfterLostReply_issuesNewTokens_whileSuccessorSessionExists() {
+    void refresh_web_retryAfterLostReply_replacesTheLostSession() {
         usedRefreshToken(103L);
-        when(redisTokenService.findWebRotation("used-hash")).thenReturn("next-jti");
-        when(authTokenRepository.findByJti("next-jti")).thenReturn(new AuthToken());
+        when(redisTokenService.claimWebRotation("used-hash")).thenReturn("lost-jti");
+        when(authTokenRepository.deleteByJti("lost-jti")).thenReturn(1L);
         when(tokenIssuanceService.issueTokens(any(), eq("Web"))).thenReturn(new LoginResponse("a", "r", null));
 
         assertEquals("r", authService.refresh(new RefreshRequest("used", null), "node").refreshToken());
+        verify(redisTokenService).revokeAccessToken("lost-jti");
+        verify(redisTokenService).removeSessionMember(103L, "Web", "lost-jti");
+        verify(redisTokenService, never()).rememberWebRotation(any(), any());
     }
 
     @Test
     void refresh_web_retryIsRefused_afterLoginOnAnotherComputer() {
         usedRefreshToken(104L);
-        when(redisTokenService.findWebRotation("used-hash")).thenReturn("next-jti");
-        when(authTokenRepository.findByJti("next-jti")).thenReturn(null);
+        when(redisTokenService.claimWebRotation("used-hash")).thenReturn("lost-jti");
+        when(authTokenRepository.deleteByJti("lost-jti")).thenReturn(0L);
 
         assertThrows(UnauthorizedException.class, () -> authService.refresh(new RefreshRequest("used", null), "node"));
         verifyNoInteractions(tokenIssuanceService);
     }
 
     @Test
-    void refresh_mobile_staysStrictlySingleUse() {
+    void refresh_mobile_staysMobileAndSingleUse_evenWhenClientClaimsWeb() {
         usedRefreshToken(105L);
-        assertThrows(UnauthorizedException.class, () -> authService.refresh(new RefreshRequest("used", "iOS"), null));
-        verifyNoInteractions(tokenIssuanceService);
-
-        // A normal mobile rotation is never remembered, so its used token can never be retried.
+        AuthToken stored = AuthToken.builder().deviceType("iOS").build();
+        when(authTokenRepository.findByRefreshTokenHash("used-hash")).thenReturn(stored);
         when(authTokenRepository.consumeRefreshToken(eq(105L), eq("used-hash"), any())).thenReturn(1);
         when(tokenIssuanceService.issueTokens(any(), eq("iOS"))).thenReturn(new LoginResponse("a", "r", null));
-        authService.refresh(new RefreshRequest("used", "iOS"), null);
+
+        authService.refresh(new RefreshRequest("used", "Web"), "Mozilla/5.0", "Web", "Web");
+        verify(tokenIssuanceService).issueTokens(any(), eq("iOS"));
         verify(redisTokenService, never()).rememberWebRotation(any(), any());
+
+        // Second use of the same token: nothing was remembered, so it is refused.
+        when(authTokenRepository.findByRefreshTokenHash("used-hash")).thenReturn(null);
+        when(authTokenRepository.consumeRefreshToken(eq(105L), eq("used-hash"), any())).thenReturn(0);
+        assertThrows(UnauthorizedException.class, () -> authService.refresh(new RefreshRequest("used", "Web"), null));
+    }
+
+    @Test
+    void refresh_web_remembersTheRotation() {
+        usedRefreshToken(106L);
+        AuthToken stored = AuthToken.builder().deviceType("Web").build();
+        when(authTokenRepository.findByRefreshTokenHash("used-hash")).thenReturn(stored);
+        when(authTokenRepository.consumeRefreshToken(eq(106L), eq("used-hash"), any())).thenReturn(1);
+        when(tokenIssuanceService.issueTokens(any(), eq("Web"))).thenReturn(new LoginResponse("a", "r", null));
+        when(jwtService.parseJti("a")).thenReturn("next-jti");
+
+        authService.refresh(new RefreshRequest("used", null), "node");
+        verify(redisTokenService).rememberWebRotation("used-hash", "next-jti");
     }
 }

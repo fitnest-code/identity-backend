@@ -292,14 +292,14 @@ public class AuthServiceImpl implements AuthService {
         User user = findRefreshableUser(userId);
         boolean consumed = authTokenRepository.consumeRefreshToken(userId, refreshTokenHash, Instant.now()) > 0;
         if (!consumed) {
-            if (!isLostWebReply(refreshTokenHash)) {
+            if (!replaceLostWebSession(userId, refreshTokenHash)) {
                 throw new UnauthorizedException("error.auth.invalid_credentials");
             }
             deviceType = WEB;
         }
 
         LoginResponse tokens = tokenIssuanceService.issueTokens(user, deviceType);
-        if (consumed && WEB.equalsIgnoreCase(deviceType)) {
+        if (consumed && token != null && WEB.equalsIgnoreCase(token.getDeviceType())) {
             redisTokenService.rememberWebRotation(refreshTokenHash, jwtService.parseJti(tokens.accessToken()));
         }
 
@@ -312,6 +312,10 @@ public class AuthServiceImpl implements AuthService {
     }
 
     private String resolveDeviceType(az.fitnest.identity.dto.request.RefreshRequest request, AuthToken token, String userAgent, String xDeviceType, String xPlatform, Long userId) {
+        // The type recorded at login wins: a client cannot turn a mobile session into a web one, or back.
+        if (token != null && token.getDeviceType() != null && !token.getDeviceType().isBlank()) {
+            return token.getDeviceType();
+        }
         if (request != null && request.deviceType() != null && !request.deviceType().isBlank()) {
             return request.deviceType();
         }
@@ -322,9 +326,6 @@ public class AuthServiceImpl implements AuthService {
             if ("IOS".equalsIgnoreCase(xPlatform)) return "iOS";
             if ("ANDROID".equalsIgnoreCase(xPlatform)) return "Android";
             return xPlatform;
-        }
-        if (token != null && token.getDeviceType() != null && !token.getDeviceType().isBlank()) {
-            return token.getDeviceType();
         }
         if (userAgent != null && !userAgent.isBlank()) {
             String ua = userAgent.toLowerCase();
@@ -346,12 +347,18 @@ public class AuthServiceImpl implements AuthService {
 
     /**
      * Web only: the token was used seconds ago and its reply may never have reached the browser (reload,
-     * dropped connection). Allowed only while the session it was exchanged for still exists, so a login
-     * on another computer or a logout ends it at once. Mobile tokens are never remembered: strictly single use.
+     * dropped connection). Works once, and ends the session the lost reply carried, so there is still one.
+     * Refused if that session is already gone (login on another computer, logout, or already refreshed).
+     * Mobile tokens are never remembered: strictly single use.
      */
-    private boolean isLostWebReply(String refreshTokenHash) {
-        String successorJti = redisTokenService.findWebRotation(refreshTokenHash);
-        return successorJti != null && authTokenRepository.findByJti(successorJti) != null;
+    private boolean replaceLostWebSession(Long userId, String refreshTokenHash) {
+        String lostJti = redisTokenService.claimWebRotation(refreshTokenHash);
+        if (lostJti == null || authTokenRepository.deleteByJti(lostJti) == 0) {
+            return false;
+        }
+        redisTokenService.revokeAccessToken(lostJti);
+        redisTokenService.removeSessionMember(userId, WEB, lostJti);
+        return true;
     }
 
     private User findRefreshableUser(Long userId) {

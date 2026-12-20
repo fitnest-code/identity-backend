@@ -41,9 +41,11 @@ public class RedisTokenService {
         redisTemplate.opsForValue().set(WEB_ROTATION_PREFIX + usedRefreshTokenHash, newJti, WEB_ROTATION_TTL);
     }
 
-    /** The session a web refresh token was just exchanged for, or null. */
-    public String findWebRotation(String usedRefreshTokenHash) {
-        return redisTemplate.opsForValue().get(WEB_ROTATION_PREFIX + usedRefreshTokenHash);
+    /** The session a web refresh token was just exchanged for, or null. Only one caller can claim it. */
+    public String claimWebRotation(String usedRefreshTokenHash) {
+        String key = WEB_ROTATION_PREFIX + usedRefreshTokenHash;
+        String jti = redisTemplate.opsForValue().get(key);
+        return jti != null && Boolean.TRUE.equals(redisTemplate.delete(key)) ? jti : null;
     }
 
     public boolean isAccessTokenActive(String jti) {
