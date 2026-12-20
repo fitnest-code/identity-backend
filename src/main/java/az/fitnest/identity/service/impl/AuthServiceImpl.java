@@ -44,6 +44,8 @@ import java.time.Instant;
 public class AuthServiceImpl implements AuthService {
     private static final Logger log = LoggerFactory.getLogger(AuthServiceImpl.class);
 
+    private static final String WEB = "Web";
+
     private final UserRepository userRepository;
     private final PasswordService passwordService;
     private final JwtService jwtService;
@@ -287,8 +289,19 @@ public class AuthServiceImpl implements AuthService {
 
         String deviceType = resolveDeviceType(request, token, userAgent, xDeviceType, xPlatform, userId);
 
-        User user = internalRefresh(userId, refreshToken);
+        User user = findRefreshableUser(userId);
+        boolean consumed = authTokenRepository.consumeRefreshToken(userId, refreshTokenHash, Instant.now()) > 0;
+        if (!consumed) {
+            if (!isLostWebReply(refreshTokenHash)) {
+                throw new UnauthorizedException("error.auth.invalid_credentials");
+            }
+            deviceType = WEB;
+        }
+
         LoginResponse tokens = tokenIssuanceService.issueTokens(user, deviceType);
+        if (consumed && WEB.equalsIgnoreCase(deviceType)) {
+            redisTokenService.rememberWebRotation(refreshTokenHash, jwtService.parseJti(tokens.accessToken()));
+        }
 
         if (user.getSessionStatus() != SessionStatus.HAVE_SESSIONS) {
             user.setSessionStatus(SessionStatus.HAVE_SESSIONS);
@@ -331,7 +344,17 @@ public class AuthServiceImpl implements AuthService {
         return "Web";
     }
 
-    private User internalRefresh(Long userId, String refreshToken) {
+    /**
+     * Web only: the token was used seconds ago and its reply may never have reached the browser (reload,
+     * dropped connection). Allowed only while the session it was exchanged for still exists, so a login
+     * on another computer or a logout ends it at once. Mobile tokens are never remembered: strictly single use.
+     */
+    private boolean isLostWebReply(String refreshTokenHash) {
+        String successorJti = redisTokenService.findWebRotation(refreshTokenHash);
+        return successorJti != null && authTokenRepository.findByJti(successorJti) != null;
+    }
+
+    private User findRefreshableUser(Long userId) {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new UnauthorizedException("error.auth.invalid_credentials"));
 
@@ -339,13 +362,6 @@ public class AuthServiceImpl implements AuthService {
         if (!testUserHelper.isTestUser(user) && (user.getStatus() == UserStatus.INACTIVE || user.getStatus() == UserStatus.BLOCKED || (user.getStatus() == UserStatus.LOCKED && user.getLockedUntil() != null && user.getLockedUntil().isAfter(now)))) {
             String errorCode = user.getStatus() == UserStatus.BLOCKED ? "error.auth.account_blocked" : "error.auth.invalid_credentials";
             throw new UnauthorizedException(errorCode);
-        }
-
-        String refreshTokenHash = tokenHasher.hash(refreshToken);
-        int consumed = authTokenRepository.consumeRefreshToken(userId, refreshTokenHash, now);
-
-        if (consumed == 0) {
-            throw new UnauthorizedException("error.auth.invalid_credentials");
         }
 
         return user;

@@ -15,6 +15,9 @@ import java.util.Set;
 @Service
 public class RedisTokenService {
 
+    private static final String WEB_ROTATION_PREFIX = "auth:refresh:web-rotated:";
+    private static final Duration WEB_ROTATION_TTL = Duration.ofSeconds(30);
+
     private final StringRedisTemplate redisTemplate;
     private final String accessPrefix;
     private final String sessionPrefix;
@@ -31,6 +34,16 @@ public class RedisTokenService {
         this.accessPrefix = accessPrefix;
         this.sessionPrefix = sessionPrefix;
         this.sessionGraceSeconds = Math.max(0, sessionGraceSeconds);
+    }
+
+    /** Remembers for a few seconds which session a used web refresh token was exchanged for. */
+    public void rememberWebRotation(String usedRefreshTokenHash, String newJti) {
+        redisTemplate.opsForValue().set(WEB_ROTATION_PREFIX + usedRefreshTokenHash, newJti, WEB_ROTATION_TTL);
+    }
+
+    /** The session a web refresh token was just exchanged for, or null. */
+    public String findWebRotation(String usedRefreshTokenHash) {
+        return redisTemplate.opsForValue().get(WEB_ROTATION_PREFIX + usedRefreshTokenHash);
     }
 
     public boolean isAccessTokenActive(String jti) {

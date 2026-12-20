@@ -258,4 +258,49 @@ public class AuthServiceImplTest {
 
         assertThrows(UnauthorizedException.class, () -> authService.refresh(request, null));
     }
+
+    private void usedRefreshToken(Long userId) {
+        when(jwtService.parseUserId("used", "refresh")).thenReturn(userId);
+        when(jwtService.parseExpiration("used")).thenReturn(Instant.now().plusSeconds(3600));
+        when(tokenHasher.hash("used")).thenReturn("used-hash");
+        User user = new User();
+        user.setId(userId);
+        user.setStatus(UserStatus.ACTIVE);
+        user.setSessionStatus(SessionStatus.HAVE_SESSIONS);
+        when(userRepository.findById(userId)).thenReturn(java.util.Optional.of(user));
+        when(authTokenRepository.consumeRefreshToken(eq(userId), eq("used-hash"), any())).thenReturn(0);
+    }
+
+    @Test
+    void refresh_web_retryAfterLostReply_issuesNewTokens_whileSuccessorSessionExists() {
+        usedRefreshToken(103L);
+        when(redisTokenService.findWebRotation("used-hash")).thenReturn("next-jti");
+        when(authTokenRepository.findByJti("next-jti")).thenReturn(new AuthToken());
+        when(tokenIssuanceService.issueTokens(any(), eq("Web"))).thenReturn(new LoginResponse("a", "r", null));
+
+        assertEquals("r", authService.refresh(new RefreshRequest("used", null), "node").refreshToken());
+    }
+
+    @Test
+    void refresh_web_retryIsRefused_afterLoginOnAnotherComputer() {
+        usedRefreshToken(104L);
+        when(redisTokenService.findWebRotation("used-hash")).thenReturn("next-jti");
+        when(authTokenRepository.findByJti("next-jti")).thenReturn(null);
+
+        assertThrows(UnauthorizedException.class, () -> authService.refresh(new RefreshRequest("used", null), "node"));
+        verifyNoInteractions(tokenIssuanceService);
+    }
+
+    @Test
+    void refresh_mobile_staysStrictlySingleUse() {
+        usedRefreshToken(105L);
+        assertThrows(UnauthorizedException.class, () -> authService.refresh(new RefreshRequest("used", "iOS"), null));
+        verifyNoInteractions(tokenIssuanceService);
+
+        // A normal mobile rotation is never remembered, so its used token can never be retried.
+        when(authTokenRepository.consumeRefreshToken(eq(105L), eq("used-hash"), any())).thenReturn(1);
+        when(tokenIssuanceService.issueTokens(any(), eq("iOS"))).thenReturn(new LoginResponse("a", "r", null));
+        authService.refresh(new RefreshRequest("used", "iOS"), null);
+        verify(redisTokenService, never()).rememberWebRotation(any(), any());
+    }
 }
