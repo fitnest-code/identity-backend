@@ -292,15 +292,17 @@ public class AuthServiceImpl implements AuthService {
         User user = findRefreshableUser(userId);
         boolean consumed = authTokenRepository.consumeRefreshToken(userId, refreshTokenHash, Instant.now()) > 0;
         if (!consumed) {
-            if (!replaceLostWebSession(userId, refreshTokenHash)) {
+            deviceType = replaceLostSession(userId, refreshTokenHash);
+            if (deviceType == null) {
+                log.info("Refresh refused for userId={}: token already used, or its session has ended", userId);
                 throw new UnauthorizedException("error.auth.invalid_credentials");
             }
-            deviceType = WEB;
         }
 
         LoginResponse tokens = tokenIssuanceService.issueTokens(user, deviceType);
-        if (consumed && token != null && WEB.equalsIgnoreCase(token.getDeviceType())) {
-            redisTokenService.rememberWebRotation(refreshTokenHash, jwtService.parseJti(tokens.accessToken()));
+        // A phone may lose the retry's reply too, so it is remembered again; a web retry works once.
+        if (consumed ? token != null : !WEB.equalsIgnoreCase(deviceType)) {
+            redisTokenService.rememberRotation(refreshTokenHash, jwtService.parseJti(tokens.accessToken()), deviceType);
         }
 
         if (user.getSessionStatus() != SessionStatus.HAVE_SESSIONS) {
@@ -346,19 +348,19 @@ public class AuthServiceImpl implements AuthService {
     }
 
     /**
-     * Web only: the token was used seconds ago and its reply may never have reached the browser (reload,
-     * dropped connection). Works once, and ends the session the lost reply carried, so there is still one.
-     * Refused if that session is already gone (login on another computer, logout, or already refreshed).
-     * Mobile tokens are never remembered: strictly single use.
+     * The token was used before, but its reply may never have reached the client (weak signal, reload, app
+     * closed). Ends the session the lost reply carried, so there is still one, and returns its device type.
+     * Null (refused) if that session is gone: login on another device, logout, or already refreshed.
      */
-    private boolean replaceLostWebSession(Long userId, String refreshTokenHash) {
-        String lostJti = redisTokenService.claimWebRotation(refreshTokenHash);
-        if (lostJti == null || authTokenRepository.deleteByJti(lostJti) == 0) {
-            return false;
+    private String replaceLostSession(Long userId, String refreshTokenHash) {
+        String lostJti = redisTokenService.claimRotation(refreshTokenHash);
+        AuthToken lost = lostJti == null ? null : authTokenRepository.findByJti(lostJti);
+        if (lost == null || authTokenRepository.deleteByJti(lostJti) == 0) {
+            return null;
         }
         redisTokenService.revokeAccessToken(lostJti);
-        redisTokenService.removeSessionMember(userId, WEB, lostJti);
-        return true;
+        redisTokenService.removeSessionMember(userId, lost.getDeviceType(), lostJti);
+        return lost.getDeviceType();
     }
 
     private User findRefreshableUser(Long userId) {

@@ -7,6 +7,7 @@ import az.fitnest.identity.dto.request.RegisterRequest;
 import az.fitnest.identity.model.entity.User;
 import az.fitnest.identity.exception.ConflictException;
 import az.fitnest.identity.repository.UserRepository;
+import az.fitnest.identity.service.DeviceService;
 import az.fitnest.identity.service.LegalService;
 import az.fitnest.identity.service.OtpService;
 import az.fitnest.identity.service.PasswordService;
@@ -49,6 +50,8 @@ public class RegistrationServiceTest {
     private LegalService legalService;
     @Mock
     private WelcomeBonusService welcomeBonusService;
+    @Mock
+    private DeviceService deviceService;
 
     private RegistrationServiceImpl registrationService;
 
@@ -62,7 +65,8 @@ public class RegistrationServiceTest {
                 otpService,
                 registrationTokenService,
                 legalService,
-                welcomeBonusService
+                welcomeBonusService,
+                deviceService
         );
     }
 
@@ -104,5 +108,18 @@ public class RegistrationServiceTest {
 
         verify(registrationTokenService).consume("valid-token");
         verify(userService).createNewUser("John", "Doe", "hashedPass", "+994501234567");
+    }
+
+    @Test
+    void completeRegistrationV3_putsThePhoneOnTheKnownDevicesList() {
+        User user = new User();
+        when(registrationTokenService.requireIdentifier("t")).thenReturn("+994501234567");
+        when(userService.createNewUserV3("John", "Doe", "+994501234567")).thenReturn(user);
+        when(deviceService.validateAndBindDeviceForLogin(user, "phone-1", "iOS", false)).thenReturn(user);
+
+        registrationService.completeRegistrationV3(new az.fitnest.identity.dto.request.RegisterCompleteRequestV3(
+                "t", "John", "Doe", "phone-1", "iOS"));
+
+        verify(tokenIssuanceService).issueTokens(user, "iOS", false);
     }
 }

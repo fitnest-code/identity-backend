@@ -531,6 +531,9 @@ public class SocialAuthServiceImpl implements SocialAuthService {
         if (existingUserOpt.isPresent()) {
             User existingUser = self.findAndReactivateUser(existingUserOpt.get().getId());
             socialPhoneLinkService.assertCanMergeSocialIntoExistingPhoneUser(existingUser);
+            // Before the merge: it writes to user-backend, which a refusal cannot undo. Same rule as the
+            // phone-number login, because the same SMS code was just checked.
+            existingUser = deviceService.validateAndBindDeviceForVerification(existingUser, request.deviceId(), request.deviceType());
 
             // Merge details
             String socialEmail = null;
@@ -579,10 +582,8 @@ public class SocialAuthServiceImpl implements SocialAuthService {
                 user.setStatus(UserStatus.ACTIVE);
             }
             user = userRepository.save(user);
-            finalUser = user;
+            finalUser = deviceService.validateAndBindDeviceForLogin(user, request.deviceId(), request.deviceType(), false);
         }
-
-        finalUser = deviceService.validateAndBindDeviceForLogin(finalUser, request.deviceId(), request.deviceType(), false);
 
         welcomeBonusService.tryPublishWelcomeBonusEligible(finalUser);
 

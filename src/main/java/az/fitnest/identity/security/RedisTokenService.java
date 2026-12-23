@@ -15,8 +15,10 @@ import java.util.Set;
 @Service
 public class RedisTokenService {
 
-    private static final String WEB_ROTATION_PREFIX = "auth:refresh:web-rotated:";
+    private static final String ROTATION_PREFIX = "auth:refresh:rotated:";
     private static final Duration WEB_ROTATION_TTL = Duration.ofSeconds(30);
+    /** A phone can lose the reply in a gym basement and only ask again when the app is next opened. */
+    private static final Duration MOBILE_ROTATION_TTL = Duration.ofHours(24);
 
     private final StringRedisTemplate redisTemplate;
     private final String accessPrefix;
@@ -36,14 +38,15 @@ public class RedisTokenService {
         this.sessionGraceSeconds = Math.max(0, sessionGraceSeconds);
     }
 
-    /** Remembers for a few seconds which session a used web refresh token was exchanged for. */
-    public void rememberWebRotation(String usedRefreshTokenHash, String newJti) {
-        redisTemplate.opsForValue().set(WEB_ROTATION_PREFIX + usedRefreshTokenHash, newJti, WEB_ROTATION_TTL);
+    /** Remembers which session a used refresh token was exchanged for: seconds on the web, a day on a phone. */
+    public void rememberRotation(String usedRefreshTokenHash, String newJti, String deviceType) {
+        redisTemplate.opsForValue().set(ROTATION_PREFIX + usedRefreshTokenHash, newJti,
+                isMobile(deviceType) ? MOBILE_ROTATION_TTL : WEB_ROTATION_TTL);
     }
 
-    /** The session a web refresh token was just exchanged for, or null. Only one caller can claim it. */
-    public String claimWebRotation(String usedRefreshTokenHash) {
-        String key = WEB_ROTATION_PREFIX + usedRefreshTokenHash;
+    /** The session a refresh token was exchanged for, or null. Only one caller can claim it. */
+    public String claimRotation(String usedRefreshTokenHash) {
+        String key = ROTATION_PREFIX + usedRefreshTokenHash;
         String jti = redisTemplate.opsForValue().get(key);
         return jti != null && Boolean.TRUE.equals(redisTemplate.delete(key)) ? jti : null;
     }

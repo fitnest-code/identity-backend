@@ -273,20 +273,22 @@ public class AuthServiceImplTest {
     @Test
     void refresh_web_retryAfterLostReply_replacesTheLostSession() {
         usedRefreshToken(103L);
-        when(redisTokenService.claimWebRotation("used-hash")).thenReturn("lost-jti");
+        when(redisTokenService.claimRotation("used-hash")).thenReturn("lost-jti");
+        when(authTokenRepository.findByJti("lost-jti")).thenReturn(AuthToken.builder().deviceType("Web").build());
         when(authTokenRepository.deleteByJti("lost-jti")).thenReturn(1L);
         when(tokenIssuanceService.issueTokens(any(), eq("Web"))).thenReturn(new LoginResponse("a", "r", null));
 
         assertEquals("r", authService.refresh(new RefreshRequest("used", null), "node").refreshToken());
         verify(redisTokenService).revokeAccessToken("lost-jti");
         verify(redisTokenService).removeSessionMember(103L, "Web", "lost-jti");
-        verify(redisTokenService, never()).rememberWebRotation(any(), any());
+        verify(redisTokenService, never()).rememberRotation(any(), any(), any());
     }
 
     @Test
     void refresh_web_retryIsRefused_afterLoginOnAnotherComputer() {
         usedRefreshToken(104L);
-        when(redisTokenService.claimWebRotation("used-hash")).thenReturn("lost-jti");
+        when(redisTokenService.claimRotation("used-hash")).thenReturn("lost-jti");
+        when(authTokenRepository.findByJti("lost-jti")).thenReturn(AuthToken.builder().deviceType("Web").build());
         when(authTokenRepository.deleteByJti("lost-jti")).thenReturn(0L);
 
         assertThrows(UnauthorizedException.class, () -> authService.refresh(new RefreshRequest("used", null), "node"));
@@ -294,21 +296,41 @@ public class AuthServiceImplTest {
     }
 
     @Test
-    void refresh_mobile_staysMobileAndSingleUse_evenWhenClientClaimsWeb() {
+    void refresh_mobile_staysMobile_evenWhenClientClaimsWeb() {
         usedRefreshToken(105L);
         AuthToken stored = AuthToken.builder().deviceType("iOS").build();
         when(authTokenRepository.findByRefreshTokenHash("used-hash")).thenReturn(stored);
         when(authTokenRepository.consumeRefreshToken(eq(105L), eq("used-hash"), any())).thenReturn(1);
         when(tokenIssuanceService.issueTokens(any(), eq("iOS"))).thenReturn(new LoginResponse("a", "r", null));
+        when(jwtService.parseJti("a")).thenReturn("next-jti");
 
         authService.refresh(new RefreshRequest("used", "Web"), "Mozilla/5.0", "Web", "Web");
         verify(tokenIssuanceService).issueTokens(any(), eq("iOS"));
-        verify(redisTokenService, never()).rememberWebRotation(any(), any());
+        verify(redisTokenService).rememberRotation("used-hash", "next-jti", "iOS");
+    }
 
-        // Second use of the same token: nothing was remembered, so it is refused.
-        when(authTokenRepository.findByRefreshTokenHash("used-hash")).thenReturn(null);
-        when(authTokenRepository.consumeRefreshToken(eq(105L), eq("used-hash"), any())).thenReturn(0);
-        assertThrows(UnauthorizedException.class, () -> authService.refresh(new RefreshRequest("used", "Web"), null));
+    @Test
+    void refresh_mobile_retryAfterLostReply_works_andMayBeLostAgain() {
+        usedRefreshToken(107L);
+        when(redisTokenService.claimRotation("used-hash")).thenReturn("lost-jti");
+        when(authTokenRepository.findByJti("lost-jti")).thenReturn(AuthToken.builder().deviceType("Android").build());
+        when(authTokenRepository.deleteByJti("lost-jti")).thenReturn(1L);
+        when(tokenIssuanceService.issueTokens(any(), eq("Android"))).thenReturn(new LoginResponse("a", "r", null));
+        when(jwtService.parseJti("a")).thenReturn("next-jti");
+
+        assertEquals("r", authService.refresh(new RefreshRequest("used", null), "okhttp").refreshToken());
+        verify(redisTokenService).revokeAccessToken("lost-jti");
+        verify(redisTokenService).removeSessionMember(107L, "Android", "lost-jti");
+        verify(redisTokenService).rememberRotation("used-hash", "next-jti", "Android");
+    }
+
+    @Test
+    void refresh_mobile_retryIsRefused_onceTheNewSessionWasUsedOrEnded() {
+        usedRefreshToken(108L);
+        when(redisTokenService.claimRotation("used-hash")).thenReturn("lost-jti");
+
+        assertThrows(UnauthorizedException.class, () -> authService.refresh(new RefreshRequest("used", null), "okhttp"));
+        verifyNoInteractions(tokenIssuanceService);
     }
 
     @Test
@@ -321,6 +343,6 @@ public class AuthServiceImplTest {
         when(jwtService.parseJti("a")).thenReturn("next-jti");
 
         authService.refresh(new RefreshRequest("used", null), "node");
-        verify(redisTokenService).rememberWebRotation("used-hash", "next-jti");
+        verify(redisTokenService).rememberRotation("used-hash", "next-jti", "Web");
     }
 }

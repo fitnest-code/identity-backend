@@ -9,6 +9,7 @@ import az.fitnest.identity.dto.request.RegisterRequest;
 import az.fitnest.identity.model.entity.User;
 import az.fitnest.identity.exception.ConflictException;
 import az.fitnest.identity.repository.UserRepository;
+import az.fitnest.identity.service.DeviceService;
 import az.fitnest.identity.service.LegalService;
 import az.fitnest.identity.service.OtpService;
 import az.fitnest.identity.service.PasswordService;
@@ -33,6 +34,7 @@ public class RegistrationServiceImpl implements RegistrationService {
     private final RegistrationTokenService registrationTokenService;
     private final LegalService legalService;
     private final WelcomeBonusService welcomeBonusService;
+    private final DeviceService deviceService;
 
     @Override
     public OtpSendResponse startRegistration(RegisterRequest request) {
@@ -89,10 +91,8 @@ public class RegistrationServiceImpl implements RegistrationService {
                 mobile
         );
 
-        if (request.deviceId() != null && !request.deviceId().isBlank()) {
-            user.setDeviceId(request.deviceId());
-            user = userRepository.save(user);
-        }
+        // Also puts the phone on the known-devices list; without it their own phone is refused at the next login.
+        user = deviceService.validateAndBindDeviceForLogin(user, request.deviceId(), request.deviceType(), false);
 
         legalService.autoAcceptLatestConsents(user.getId());
 
@@ -134,12 +134,7 @@ public class RegistrationServiceImpl implements RegistrationService {
         );
 
         String deviceType = request.deviceType();
-        boolean isMobile = "iOS".equalsIgnoreCase(deviceType) || "Android".equalsIgnoreCase(deviceType);
-
-        if (isMobile && request.deviceId() != null && !request.deviceId().isBlank()) {
-            user.setDeviceId(request.deviceId());
-            user = userRepository.save(user);
-        }
+        user = deviceService.validateAndBindDeviceForLogin(user, request.deviceId(), deviceType, false);
 
         legalService.autoAcceptLatestConsents(user.getId());
 
