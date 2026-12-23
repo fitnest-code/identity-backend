@@ -210,15 +210,10 @@ public class UserServiceImpl implements UserService {
         User user = getUserOrThrow(userId);
         String trimmedEmail = (newEmail != null) ? newEmail.trim().toLowerCase() : null;
 
-        try {
-            var currentProfile = userProfileGrpcClient.getUserProfileDetails(userId);
-            if (currentProfile != null && trimmedEmail != null && trimmedEmail.equals(currentProfile.getEmail())) {
-                throw new az.fitnest.identity.exception.ValidationException("error.service.same_email", "SAME_EMAIL");
-            }
-        } catch (Exception e) {
-            log.warn(
-                    "Failed to fetch profile during email change request for user {}. Proceeding without same-email check.",
-                    userId);
+        String currentEmail = userProfileGrpcClient.getUserProfileDetails(userId).getEmail();
+        assertEmailCanChange(userId, currentEmail);
+        if (currentEmail.equalsIgnoreCase(trimmedEmail)) {
+            throw new az.fitnest.identity.exception.ValidationException("error.service.same_email", "SAME_EMAIL");
         }
 
         boolean alreadyExists = trimmedEmail != null && userProfileGrpcClient.getUserByEmail(trimmedEmail) != null;
@@ -230,10 +225,19 @@ public class UserServiceImpl implements UserService {
         return otpService.sendOtpByUserId(userId, otpRequest);
     }
 
+    /** With Google/Apple the e-mail comes from that account. Apple may give none; then the customer can add one. */
+    private void assertEmailCanChange(Long userId, String currentEmail) {
+        if (!currentEmail.isBlank() && !socialAuthRepository.findByUserId(userId).isEmpty()) {
+            throw new ConflictException("error.service.email_from_social_login", "EMAIL_FROM_SOCIAL_LOGIN");
+        }
+    }
+
     @Override
     @Transactional
     public User confirmEmailChange(Long userId, String otpSessionId, String otpCode) {
         User user = getUserOrThrow(userId);
+        // Again here: Google/Apple may have been linked after the code was sent.
+        assertEmailCanChange(userId, userProfileGrpcClient.getUserProfileDetails(userId).getEmail());
         var verificationResult = otpService.verifyOtp(otpSessionId, otpCode);
         if (verificationResult.purpose() != OtpPurpose.EMAIL_CHANGE) {
             throw new az.fitnest.identity.exception.InvalidCredentialsException(
