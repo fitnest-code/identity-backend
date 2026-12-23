@@ -127,7 +127,8 @@ public class SocialAuthServiceImpl implements SocialAuthService {
         String firstName = firstNonBlank(claims.firstName(), request.firstName());
         String lastName = firstNonBlank(claims.lastName(), request.lastName());
         String fullName = firstNonBlank(request.fullName(), null);
-        String email = firstNonBlank(claims.email(), request.email());
+        // Never request.email(): anyone can type it, and the e-mail decides which account is opened.
+        String email = normalizeBlank(claims.email());
 
         return processSocialLogin(
                 SocialProvider.APPLE,
@@ -150,7 +151,8 @@ public class SocialAuthServiceImpl implements SocialAuthService {
         String firstName = firstNonBlank(claims.firstName(), request.firstName());
         String lastName = firstNonBlank(claims.lastName(), request.lastName());
         String fullName = firstNonBlank(request.fullName(), null);
-        String email = firstNonBlank(claims.email(), request.email());
+        // Never request.email(): anyone can type it, and the e-mail decides which account is opened.
+        String email = normalizeBlank(claims.email());
 
         return processSocialLogin(
                 SocialProvider.APPLE,

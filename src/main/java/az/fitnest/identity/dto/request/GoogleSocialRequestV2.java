@@ -7,7 +7,6 @@ import jakarta.validation.constraints.Pattern;
 /**
  * V2 Google social login. Name fields are optional fallbacks when the ID token
  * lacks given_name/family_name (restricted Workspace accounts, missing scope).
- * Android/iOS currently send idToken only — they should also send SDK profile names.
  */
 public record GoogleSocialRequestV2(
         @NotBlank

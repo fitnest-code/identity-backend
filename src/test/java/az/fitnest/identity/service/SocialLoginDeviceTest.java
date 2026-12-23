@@ -1,10 +1,13 @@
 package az.fitnest.identity.service;
 
+import az.fitnest.identity.dto.request.AppleSocialRequestV2;
 import az.fitnest.identity.dto.request.GoogleSocialRequestV2;
+import az.fitnest.identity.model.entity.Role;
 import az.fitnest.identity.model.entity.SocialAuth;
 import az.fitnest.identity.model.entity.User;
 import az.fitnest.identity.model.enums.SocialProvider;
 import az.fitnest.identity.model.enums.UserStatus;
+import az.fitnest.identity.repository.RoleRepository;
 import az.fitnest.identity.repository.SocialAuthRepository;
 import az.fitnest.identity.repository.UserRepository;
 import az.fitnest.identity.service.impl.SocialAuthServiceImpl;
@@ -18,6 +21,7 @@ import java.util.Optional;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -67,6 +71,24 @@ class SocialLoginDeviceTest {
 
         verify(devices).validateAndBindDeviceForLogin(user, "new-phone", "Android", false);
         verify(devices, never()).validateAndBindDeviceForVerification(any(), any(), any());
+    }
+
+    /** The e-mail in the request body is not proven, so it must neither find an account nor be saved. */
+    @Test
+    void appleEmailFromTheRequestIsIgnored() {
+        when(dep(AppleTokenVerifier.class).verify("apple")).thenReturn(
+                new AppleTokenVerifier.AppleTokenClaims("a-1", null, true, null, null));
+        when(dep(SocialAuthRepository.class).findByProviderAndProviderId(any(), any())).thenReturn(Optional.empty());
+        when(dep(RoleRepository.class).findByName("ROLE_USER")).thenReturn(Optional.of(new Role()));
+        User created = new User();
+        created.setId(9L);
+        when(dep(UserRepository.class).save(any())).thenReturn(created);
+
+        service.socialLoginAppleV2(new AppleSocialRequestV2(
+                "apple", null, "Eve", "Smith", "admin@example.com", "phone", "iOS"));
+
+        verify(dep(UserProfileGrpcClient.class), never()).getUserByEmail(any());
+        verify(dep(UserProfileGrpcClient.class), atLeastOnce()).createUserProfile(9L, "Eve", "Smith", null);
     }
 
     private <T> T dep(Class<T> type) {
