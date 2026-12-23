@@ -25,5 +25,7 @@ public interface SocialAuthRepository extends JpaRepository<SocialAuth, Long> {
 
     List<SocialAuth> findByUserId(Long userId);
 
+    boolean existsByUserId(Long userId);
+
     void deleteByUserId(Long userId);
 }

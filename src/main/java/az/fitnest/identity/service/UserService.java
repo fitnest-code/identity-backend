@@ -74,4 +74,7 @@ public interface UserService {
      * Upsert Fitnest staff/admin for cross-environment sync (same mobile + password + role).
      */
     User ensureStaffAccess(String mobile, String rawPassword, String roleName, String firstName, String lastName);
+
+    /** After commit, tells the other services to drop what they cached about this user. */
+    void notifyUserUpdated(Long userId);
 }

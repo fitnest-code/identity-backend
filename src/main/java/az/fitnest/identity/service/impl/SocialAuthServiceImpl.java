@@ -357,6 +357,7 @@ public class SocialAuthServiceImpl implements SocialAuthService {
                     .providerId(providerId)
                     .build();
             socialAuthRepository.save(socialAuth);
+            userService.notifyUserUpdated(userId);
         } catch (Exception e) {
             log.warn("Potential race condition during social account linking for user {}: {}", userId, e.getMessage());
             Optional<SocialAuth> existing = socialAuthRepository.findByProviderAndProviderId(provider, providerId);
@@ -600,6 +601,7 @@ public class SocialAuthServiceImpl implements SocialAuthService {
         welcomeBonusService.tryPublishWelcomeBonusEligible(finalUser);
 
         phoneVerifiedEventPublisher.publishPhoneVerified(finalUser.getId(), normalizedMobile);
+        userService.notifyUserUpdated(finalUser.getId());
 
         return tokenIssuanceService.issueTokens(finalUser, cleanPreviousSessionAndGetDeviceType(finalUser.getId(), request.deviceType()));
     }

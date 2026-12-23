@@ -2,7 +2,6 @@ package az.fitnest.identity.service;
 
 import az.fitnest.identity.exception.ConflictException;
 import az.fitnest.identity.exception.ValidationException;
-import az.fitnest.identity.model.entity.SocialAuth;
 import az.fitnest.identity.model.entity.User;
 import az.fitnest.identity.repository.SocialAuthRepository;
 import az.fitnest.identity.repository.UserRepository;
@@ -13,7 +12,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.BeanUtils;
 
 import java.util.Arrays;
-import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -69,7 +67,7 @@ class EmailChangeTest {
     }
 
     private void link() {
-        when(dep(SocialAuthRepository.class).findByUserId(5L)).thenReturn(List.of(SocialAuth.builder().build()));
+        when(dep(SocialAuthRepository.class).existsByUserId(5L)).thenReturn(true);
     }
 
     private void currentEmail(String email) {

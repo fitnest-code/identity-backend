@@ -199,6 +199,12 @@ public class UserServiceImpl implements UserService {
         return saved;
     }
 
+    @Override
+    @Transactional
+    public void notifyUserUpdated(Long userId) {
+        localEventPublisher.publishEvent(new UserUpdatedEvent(userId));
+    }
+
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void handleUserUpdated(UserUpdatedEvent event) {
         publishUserEvent("USER_UPDATED", event.userId());
@@ -227,7 +233,7 @@ public class UserServiceImpl implements UserService {
 
     /** With Google/Apple the e-mail comes from that account. Apple may give none; then the customer can add one. */
     private void assertEmailCanChange(Long userId, String currentEmail) {
-        if (!currentEmail.isBlank() && !socialAuthRepository.findByUserId(userId).isEmpty()) {
+        if (!currentEmail.isBlank() && socialAuthRepository.existsByUserId(userId)) {
             throw new ConflictException("error.service.email_from_social_login", "EMAIL_FROM_SOCIAL_LOGIN");
         }
     }

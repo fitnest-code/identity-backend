@@ -36,13 +36,14 @@ public class UserGrpcService extends UserServiceGrpc.UserServiceImplBase {
 
     private final UserService userService;
     private final UserRepository userRepository;
+    private final az.fitnest.identity.repository.SocialAuthRepository socialAuthRepository;
     private final az.fitnest.identity.service.ActiveUserLanguageService activeUserLanguageService;
 
     @Override
     public void getUserById(GetUserByIdRequest request, StreamObserver<az.fitnest.user.grpc.UserResponse> responseObserver) {
         try {
             User user = userService.getUserById(request.getUserId());
-            az.fitnest.user.grpc.UserResponse response = buildUserResponse(user);
+            az.fitnest.user.grpc.UserResponse response = buildResponseWithSocialLogin(user);
 
             responseObserver.onNext(response);
             responseObserver.onCompleted();
@@ -85,7 +86,7 @@ public class UserGrpcService extends UserServiceGrpc.UserServiceImplBase {
             );
 
             User user = userService.updateUserProfile(request.getUserId(), command);
-            az.fitnest.user.grpc.UserResponse response = buildUserResponse(user);
+            az.fitnest.user.grpc.UserResponse response = buildResponseWithSocialLogin(user);
 
             responseObserver.onNext(response);
             responseObserver.onCompleted();
@@ -370,6 +371,13 @@ public class UserGrpcService extends UserServiceGrpc.UserServiceImplBase {
                     .withCause(e)
                     .asException());
         }
+    }
+
+    /** One extra query, so only for single-user answers, not for lists. */
+    private az.fitnest.user.grpc.UserResponse buildResponseWithSocialLogin(User user) {
+        return buildUserResponse(user).toBuilder()
+                .setHasSocialLogin(socialAuthRepository.existsByUserId(user.getId()))
+                .build();
     }
 
     private az.fitnest.user.grpc.UserResponse buildUserResponse(User user) {
