@@ -37,6 +37,7 @@ public class DeviceService {
         }
         boolean isMobile = "iOS".equalsIgnoreCase(deviceType) || "Android".equalsIgnoreCase(deviceType);
         if (!isMobile) {
+            requireStaffForWeb(user);
             return user;
         }
 
@@ -83,6 +84,7 @@ public class DeviceService {
         }
         boolean isMobile = "iOS".equalsIgnoreCase(deviceType) || "Android".equalsIgnoreCase(deviceType);
         if (!isMobile) {
+            requireStaffForWeb(user);
             return user;
         }
 
@@ -128,6 +130,13 @@ public class DeviceService {
         revokeAllUserSessions(user.getId());
 
         return user;
+    }
+
+    /** Customers only have the phone apps, so "Web" from them would just skip the device limit. */
+    private static void requireStaffForWeb(User user) {
+        if (user.getRole() != null && "ROLE_USER".equals(user.getRole().getName())) {
+            throw new InvalidCredentialsException("error.auth.device_id_required", "error.auth.device_id_required");
+        }
     }
 
     @Transactional

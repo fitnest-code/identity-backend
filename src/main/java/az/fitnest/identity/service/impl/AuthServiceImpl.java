@@ -94,6 +94,7 @@ public class AuthServiceImpl implements AuthService {
         }
 
         String deviceType = "Web";
+        deviceService.validateAndBindDeviceForLogin(result.user(), null, deviceType, false);
         revokeDeviceSessions(result.user().getId(), deviceType);
 
         User user = result.user();

@@ -1,5 +1,8 @@
 package az.fitnest.identity.service;
 
+import az.fitnest.identity.exception.ForbiddenException;
+import az.fitnest.identity.exception.InvalidCredentialsException;
+import az.fitnest.identity.model.entity.Role;
 import az.fitnest.identity.model.entity.User;
 import az.fitnest.identity.repository.AuthTokenRepository;
 import az.fitnest.identity.repository.UserDeviceRepository;
@@ -20,6 +23,7 @@ import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
@@ -87,6 +91,39 @@ class DeviceServiceTest {
         when(kafkaTemplate.send(any(), any(), any())).thenThrow(new IllegalStateException("no broker"));
 
         assertEquals("new-phone", service.validateAndBindDeviceForVerification(user, "new-phone", "iOS").getDeviceId());
+    }
+
+    @Test
+    void aCustomerCannotSkipTheLimitByClaimingToBeAWebBrowser() {
+        user.setRole(role("ROLE_USER"));
+
+        for (String type : new String[] {"Web", null}) {
+            assertThrows(InvalidCredentialsException.class,
+                    () -> service.validateAndBindDeviceForVerification(user, "third-phone", type));
+            assertThrows(InvalidCredentialsException.class,
+                    () -> service.validateAndBindDeviceForLogin(user, null, type, false));
+        }
+    }
+
+    @Test
+    void staffStillUseTheAdminPanel() {
+        user.setRole(role("ROLE_GYM_SUPER_ADMIN"));
+
+        assertEquals("old-phone", service.validateAndBindDeviceForLogin(user, null, "Web", true).getDeviceId());
+    }
+
+    @Test
+    void twoPhonesAreAllowedAndTheThirdIsRefused() {
+        service.validateAndBindDeviceForVerification(user, "second-phone", "iOS");
+
+        assertThrows(ForbiddenException.class,
+                () -> service.validateAndBindDeviceForVerification(user, "third-phone", "iOS"));
+    }
+
+    private static Role role(String name) {
+        Role role = new Role();
+        role.setName(name);
+        return role;
     }
 
     private void verifyAnnounced() {

@@ -73,6 +73,7 @@ public class OtpServiceImpl implements OtpService {
     private final PhoneNormalizer phoneNormalizer;
     private final AuthTokenRepository authTokenRepository;
     private final RedisTokenService redisTokenService;
+    private final az.fitnest.identity.service.DeviceService deviceService;
     private final SocialPhoneLinkService socialPhoneLinkService;
     @Autowired
     private OtpStateRepository otpStateRepository;
@@ -398,6 +399,7 @@ public class OtpServiceImpl implements OtpService {
             userRepository.save(user);
 
             String deviceType = "Web";
+            deviceService.validateAndBindDeviceForLogin(user, null, deviceType, false);
             String activeJti = redisTokenService.getActiveSession(user.getId(), deviceType);
             if (activeJti != null) {
                 redisTokenService.revokeAccessToken(activeJti);

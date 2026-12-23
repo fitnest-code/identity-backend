@@ -202,7 +202,10 @@ public class SocialAuthServiceImpl implements SocialAuthService {
             if (userOpt.isPresent()) {
                 User user = self.findAndReactivateUser(socialAuth.getUserId());
 
-                user = deviceService.validateAndBindDeviceForLogin(user, deviceId, deviceType, false);
+                // Same rule as the phone-number login: the Google/Apple account is proven, so one new phone is allowed.
+                user = deviceId == null || deviceId.isBlank()
+                        ? deviceService.validateAndBindDeviceForLogin(user, deviceId, deviceType, false)
+                        : deviceService.validateAndBindDeviceForVerification(user, deviceId, deviceType);
 
                 var profile = userProfileGrpcClient.getUserProfileDetails(user.getId());
                 if (profile == null || profile.getProfileImageUrl() == null || profile.getProfileImageUrl().isBlank()) {
