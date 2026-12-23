@@ -273,7 +273,7 @@ public class AuthServiceImplTest {
     @Test
     void refresh_web_retryAfterLostReply_replacesTheLostSession() {
         usedRefreshToken(103L);
-        when(redisTokenService.claimRotation("used-hash")).thenReturn("lost-jti");
+        when(redisTokenService.claimRotation("used-hash")).thenReturn(new RedisTokenService.Rotation("lost-jti", java.time.Duration.ofMinutes(5)));
         when(authTokenRepository.findByJti("lost-jti")).thenReturn(AuthToken.builder().deviceType("Web").build());
         when(authTokenRepository.deleteByJti("lost-jti")).thenReturn(1L);
         when(tokenIssuanceService.issueTokens(any(), eq("Web"))).thenReturn(new LoginResponse("a", "r", null));
@@ -281,13 +281,13 @@ public class AuthServiceImplTest {
         assertEquals("r", authService.refresh(new RefreshRequest("used", null), "node").refreshToken());
         verify(redisTokenService).revokeAccessToken("lost-jti");
         verify(redisTokenService).removeSessionMember(103L, "Web", "lost-jti");
-        verify(redisTokenService, never()).rememberRotation(any(), any(), any());
+        verify(redisTokenService, never()).rememberRotation(any(), any());
     }
 
     @Test
     void refresh_web_retryIsRefused_afterLoginOnAnotherComputer() {
         usedRefreshToken(104L);
-        when(redisTokenService.claimRotation("used-hash")).thenReturn("lost-jti");
+        when(redisTokenService.claimRotation("used-hash")).thenReturn(new RedisTokenService.Rotation("lost-jti", java.time.Duration.ofMinutes(5)));
         when(authTokenRepository.findByJti("lost-jti")).thenReturn(AuthToken.builder().deviceType("Web").build());
         when(authTokenRepository.deleteByJti("lost-jti")).thenReturn(0L);
 
@@ -312,7 +312,7 @@ public class AuthServiceImplTest {
     @Test
     void refresh_mobile_retryAfterLostReply_works_andMayBeLostAgain() {
         usedRefreshToken(107L);
-        when(redisTokenService.claimRotation("used-hash")).thenReturn("lost-jti");
+        when(redisTokenService.claimRotation("used-hash")).thenReturn(new RedisTokenService.Rotation("lost-jti", java.time.Duration.ofMinutes(5)));
         when(authTokenRepository.findByJti("lost-jti")).thenReturn(AuthToken.builder().deviceType("Android").build());
         when(authTokenRepository.deleteByJti("lost-jti")).thenReturn(1L);
         when(tokenIssuanceService.issueTokens(any(), eq("Android"))).thenReturn(new LoginResponse("a", "r", null));
@@ -321,13 +321,14 @@ public class AuthServiceImplTest {
         assertEquals("r", authService.refresh(new RefreshRequest("used", null), "okhttp").refreshToken());
         verify(redisTokenService).revokeAccessToken("lost-jti");
         verify(redisTokenService).removeSessionMember(107L, "Android", "lost-jti");
-        verify(redisTokenService).rememberRotation("used-hash", "next-jti", "Android");
+        // The deadline is the one set at first use, not a new day.
+        verify(redisTokenService).rememberRotation("used-hash", new RedisTokenService.Rotation("next-jti", java.time.Duration.ofMinutes(5)));
     }
 
     @Test
     void refresh_mobile_retryIsRefused_onceTheNewSessionWasUsedOrEnded() {
         usedRefreshToken(108L);
-        when(redisTokenService.claimRotation("used-hash")).thenReturn("lost-jti");
+        when(redisTokenService.claimRotation("used-hash")).thenReturn(new RedisTokenService.Rotation("lost-jti", java.time.Duration.ofMinutes(5)));
 
         assertThrows(UnauthorizedException.class, () -> authService.refresh(new RefreshRequest("used", null), "okhttp"));
         verifyNoInteractions(tokenIssuanceService);

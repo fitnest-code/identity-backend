@@ -291,8 +291,10 @@ public class AuthServiceImpl implements AuthService {
 
         User user = findRefreshableUser(userId);
         boolean consumed = authTokenRepository.consumeRefreshToken(userId, refreshTokenHash, Instant.now()) > 0;
+        RedisTokenService.Rotation lost = null;
         if (!consumed) {
-            deviceType = replaceLostSession(userId, refreshTokenHash);
+            lost = redisTokenService.claimRotation(refreshTokenHash);
+            deviceType = lost == null ? null : endLostSession(userId, lost.jti());
             if (deviceType == null) {
                 log.info("Refresh refused for userId={}: token already used, or its session has ended", userId);
                 throw new UnauthorizedException("error.auth.invalid_credentials");
@@ -300,9 +302,12 @@ public class AuthServiceImpl implements AuthService {
         }
 
         LoginResponse tokens = tokenIssuanceService.issueTokens(user, deviceType);
-        // A phone may lose the retry's reply too, so it is remembered again; a web retry works once.
-        if (consumed ? token != null : !WEB.equalsIgnoreCase(deviceType)) {
+        if (consumed && token != null) {
             redisTokenService.rememberRotation(refreshTokenHash, jwtService.parseJti(tokens.accessToken()), deviceType);
+        } else if (lost != null && !WEB.equalsIgnoreCase(deviceType)) {
+            // A phone may lose the retry's reply too; a web retry works once.
+            redisTokenService.rememberRotation(refreshTokenHash,
+                    new RedisTokenService.Rotation(jwtService.parseJti(tokens.accessToken()), lost.retryableFor()));
         }
 
         if (user.getSessionStatus() != SessionStatus.HAVE_SESSIONS) {
@@ -352,9 +357,8 @@ public class AuthServiceImpl implements AuthService {
      * closed). Ends the session the lost reply carried, so there is still one, and returns its device type.
      * Null (refused) if that session is gone: login on another device, logout, or already refreshed.
      */
-    private String replaceLostSession(Long userId, String refreshTokenHash) {
-        String lostJti = redisTokenService.claimRotation(refreshTokenHash);
-        AuthToken lost = lostJti == null ? null : authTokenRepository.findByJti(lostJti);
+    private String endLostSession(Long userId, String lostJti) {
+        AuthToken lost = authTokenRepository.findByJti(lostJti);
         if (lost == null || authTokenRepository.deleteByJti(lostJti) == 0) {
             return null;
         }

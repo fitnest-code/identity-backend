@@ -38,17 +38,28 @@ public class RedisTokenService {
         this.sessionGraceSeconds = Math.max(0, sessionGraceSeconds);
     }
 
-    /** Remembers which session a used refresh token was exchanged for: seconds on the web, a day on a phone. */
+    /** The session a used refresh token was exchanged for, and how long that token may still be retried. */
+    public record Rotation(String jti, Duration retryableFor) {
+    }
+
+    /** First use of a refresh token: it may be retried for seconds on the web, for a day on a phone. */
     public void rememberRotation(String usedRefreshTokenHash, String newJti, String deviceType) {
-        redisTemplate.opsForValue().set(ROTATION_PREFIX + usedRefreshTokenHash, newJti,
-                isMobile(deviceType) ? MOBILE_ROTATION_TTL : WEB_ROTATION_TTL);
+        rememberRotation(usedRefreshTokenHash,
+                new Rotation(newJti, isMobile(deviceType) ? MOBILE_ROTATION_TTL : WEB_ROTATION_TTL));
+    }
+
+    /** After a retry: pass on the time that was left, so retrying never moves the deadline. */
+    public void rememberRotation(String usedRefreshTokenHash, Rotation rotation) {
+        redisTemplate.opsForValue().set(ROTATION_PREFIX + usedRefreshTokenHash, rotation.jti(), rotation.retryableFor());
     }
 
     /** The session a refresh token was exchanged for, or null. Only one caller can claim it. */
-    public String claimRotation(String usedRefreshTokenHash) {
+    public Rotation claimRotation(String usedRefreshTokenHash) {
         String key = ROTATION_PREFIX + usedRefreshTokenHash;
         String jti = redisTemplate.opsForValue().get(key);
-        return jti != null && Boolean.TRUE.equals(redisTemplate.delete(key)) ? jti : null;
+        Long secondsLeft = redisTemplate.getExpire(key);
+        return jti != null && secondsLeft != null && secondsLeft > 0 && Boolean.TRUE.equals(redisTemplate.delete(key))
+                ? new Rotation(jti, Duration.ofSeconds(secondsLeft)) : null;
     }
 
     public boolean isAccessTokenActive(String jti) {
