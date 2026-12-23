@@ -346,4 +346,10 @@ public class AuthServiceImplTest {
         authService.refresh(new RefreshRequest("used", null), "node");
         verify(redisTokenService).rememberRotation("used-hash", "next-jti", "Web");
     }
+
+    @Test
+    void logoutFromHeader_runsInATransaction_soTheSessionRowIsReallyDeleted() throws Exception {
+        assertTrue(AuthServiceImpl.class.getMethod("logoutFromHeader", String.class)
+                .isAnnotationPresent(org.springframework.transaction.annotation.Transactional.class));
+    }
 }

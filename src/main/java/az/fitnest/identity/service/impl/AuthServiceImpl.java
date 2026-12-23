@@ -410,7 +410,8 @@ public class AuthServiceImpl implements AuthService {
             // Only catch JWT related issues, let others bubble up or handle specifically
             throw new UnauthorizedException("error.auth.invalid_token");
         } catch (Exception e) {
-            // Ignore other errors during logout to ensure best effort
+            // Best effort, but never silent: the session may still be alive.
+            log.error("Logout did not complete", e);
         }
     }
 
@@ -427,7 +428,9 @@ public class AuthServiceImpl implements AuthService {
     private record UserEvent(String eventType, Long userId, String deviceType, long timestamp) {
     }
 
+    // Calls logout() on this object, which skips that method's own @Transactional: without this nothing is deleted.
     @Override
+    @Transactional
     public void logoutFromHeader(String authHeader) {
         if (authHeader == null || !authHeader.startsWith("Bearer ")) {
             throw new UnauthorizedException("error.auth.invalid_header");
