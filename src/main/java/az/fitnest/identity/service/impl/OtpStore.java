@@ -185,6 +185,30 @@ public class OtpStore {
         }
     }
 
+    /** Wrong codes of one phone or e-mail in 24 h. Unlike the session's own counter, a new code does not reset it. */
+    public void countWrongCode(OtpPurpose purpose, String identifier) {
+        String key = redisKeyBuilder.rateLimitDailyAttemptsKey(purpose, identifier);
+        redisTemplate.opsForValue().setIfAbsent(key, "0", 24, TimeUnit.HOURS);
+        redisTemplate.opsForValue().increment(key);
+    }
+
+    /** Seconds until a new try is allowed; 0 when the limit is not reached. */
+    public long wrongCodeWaitSeconds(OtpPurpose purpose, String identifier, int maxWrongCodes) {
+        String key = redisKeyBuilder.rateLimitDailyAttemptsKey(purpose, identifier);
+        String count = redisTemplate.opsForValue().get(key);
+        if (count == null || Long.parseLong(count) < maxWrongCodes) {
+            return 0;
+        }
+        return Math.max(1, redisTemplate.getExpire(key, TimeUnit.SECONDS));
+    }
+
+    /** The owner entered the right code: the next login must not wait. */
+    public void clearLimits(OtpPurpose purpose, String identifier, String rateLimitIdentifier) {
+        RedisKeyBuilder.RedisKeys keys = redisKeyBuilder.rateLimitKeys(purpose, rateLimitIdentifier);
+        redisTemplate.delete(List.of(keys.windowKey(), keys.cooldownKey(),
+                redisKeyBuilder.rateLimitDailyAttemptsKey(purpose, identifier)));
+    }
+
     public Optional<OtpSessionPayload> getSessionForVerification(String sessionId) {
         return getOtpSession(sessionId);
     }

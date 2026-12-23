@@ -57,6 +57,9 @@ public class OtpServiceImpl implements OtpService {
     private final az.fitnest.identity.service.UserProfileGrpcClient userProfileGrpcClient;
     private final TestUserHelper testUserHelper;
     private final OtpStore otpStore;
+    /** A 4-digit code has 10,000 values, so 20 wrong ones a day leave a 0.2 % chance to guess it. */
+    private static final int MAX_WRONG_CODES_PER_DAY = 20;
+
     private final OtpRateLimiterFacade otpRateLimiter;
     private final OtpGenerator otpGenerator;
     private final PasswordService passwordService;
@@ -160,9 +163,7 @@ public class OtpServiceImpl implements OtpService {
             throw new IllegalArgumentException(purpose == OtpPurpose.EMAIL_CHANGE ? getMessage("error.service.missing_email") : getMessage("error.service.missing_mobile"));
         }
 
-        if (userId == null) {
-            validateRateLimit(purpose, identifier);
-        }
+        validateRateLimit(purpose, identifier);
 
         boolean exists = (purpose == OtpPurpose.EMAIL_CHANGE)
                 ? userProfileGrpcClient.getUserByEmail(email) != null
@@ -245,7 +246,10 @@ public class OtpServiceImpl implements OtpService {
         if (testUserHelper.isTestIdentifier(identifier)) {
             return;
         }
-        OtpRateLimiter.RateLimitResult rateLimitResult = otpRateLimiter.checkRateLimit(purpose, identifier);
+        long wrongCodeWait = otpStore.wrongCodeWaitSeconds(purpose, identifier, MAX_WRONG_CODES_PER_DAY);
+        OtpRateLimiter.RateLimitResult rateLimitResult = wrongCodeWait > 0
+                ? new OtpRateLimiter.RateLimitResult(false, wrongCodeWait)
+                : otpRateLimiter.checkRateLimit(purpose, identifier);
         if (!rateLimitResult.allowed()) {
             long waitTimeSeconds = rateLimitResult.waitTimeSeconds();
             String messageKey = "error.otp.rate_limit_generic";
@@ -310,6 +314,12 @@ public class OtpServiceImpl implements OtpService {
                 || testUserHelper.isTestIdentifier(session.mobile())
                 || testUserHelper.isTestIdentifier(session.email());
 
+        String identifier = session.purpose() == OtpPurpose.EMAIL_CHANGE ? session.email() : session.mobile();
+        boolean limited = !isTestUser && identifier != null;
+        if (limited && otpStore.wrongCodeWaitSeconds(session.purpose(), identifier, MAX_WRONG_CODES_PER_DAY) > 0) {
+            throw new OtpVerificationException("error.otp.locked");
+        }
+
         // Test users (any env): 1111. Mock SMS (SMS_ENABLED=false): also accept 0000.
         boolean isValid = hashOtp(otpCode).equals(session.otpHash())
                 || (isTestUser && "1111".equals(otpCode))
@@ -328,7 +338,15 @@ public class OtpServiceImpl implements OtpService {
             throw new OtpVerificationException("error.otp.invalid");
         }
         if (!isValid) {
+            if (limited) {
+                otpStore.countWrongCode(session.purpose(), identifier);
+            }
             throw new OtpVerificationException("error.otp.invalid");
+        }
+        if (limited) {
+            String normalized = session.purpose() == OtpPurpose.EMAIL_CHANGE
+                    ? identifier : phoneNormalizer.normalizeAzerbaijanPhoneNumber(identifier);
+            otpStore.clearLimits(session.purpose(), identifier, normalized != null ? normalized : identifier);
         }
         OtpSessionPayload verifiedSession = result.getSession();
         return OtpVerificationResult.builder()

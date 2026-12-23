@@ -143,9 +143,10 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ApiResponse<Void>> handleOtpRateLimitedException(OtpRateLimitedException exception, WebRequest request) {
         logger.error("OTP rate limit error: {}", exception.getMessage(), exception);
 
+        long wait = exception.getWaitTimeSeconds();
         String formattedMessage = messageSource.getMessage(
                 exception.getErrorCode(),
-                new Object[]{exception.getWaitTimeSeconds()},
+                new Object[]{"error.otp.rate_limit_minutes".equals(exception.getErrorCode()) ? (wait + 59) / 60 : wait},
                 exception.getMessage(),
                 LocaleContextHolder.getLocale()
         );

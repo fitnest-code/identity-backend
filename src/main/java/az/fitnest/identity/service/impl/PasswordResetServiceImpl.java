@@ -173,6 +173,8 @@ public class PasswordResetServiceImpl implements PasswordResetService {
                 redisTokenService.revokeAccessToken(token.getJti());
             }
         }
+        // Tokens renewed by refresh are only in the session index.
+        redisTokenService.removeAllSessions(userId);
         authTokenRepository.deleteByUserId(userId);
         userRepository.findById(userId).ifPresent(u -> {
             u.setSessionStatus(SessionStatus.NO_SESSIONS);
