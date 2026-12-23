@@ -389,6 +389,7 @@ public class SocialAuthServiceImpl implements SocialAuthService {
         log.info("Backfilling missing Apple/Google profile fields for user {}: firstName={}, lastName={}, email={}",
                 userId, fillFirst != null, fillLast != null, fillEmail != null);
         userProfileGrpcClient.createUserProfile(userId, fillFirst, fillLast, fillEmail);
+        userService.notifyUserUpdated(userId);
     }
 
     private static boolean isMissingName(String value) {
