@@ -171,7 +171,7 @@ public class OtpServiceImpl implements OtpService {
         if (exists && (purpose == OtpPurpose.ADD_NUMBER_GOOGLE || purpose == OtpPurpose.ADD_NUMBER_APPLE)) {
             Optional<az.fitnest.identity.model.entity.User> existingUserOpt = userRepository.findFirstByMobile(mobileNumber);
             if (existingUserOpt.isPresent()
-                    && socialPhoneLinkService.canMergeSocialIntoExistingPhoneUser(existingUserOpt.get())) {
+                    && socialPhoneLinkService.canMergeSocialIntoExistingPhoneUser(existingUserOpt.get(), userId)) {
                 exists = false;
             }
         }

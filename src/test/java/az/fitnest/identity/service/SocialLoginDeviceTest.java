@@ -19,6 +19,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 import java.util.Arrays;
 import java.util.Optional;
 
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.Mockito.atLeastOnce;
@@ -89,6 +90,20 @@ class SocialLoginDeviceTest {
 
         verify(dep(UserProfileGrpcClient.class), never()).getUserByEmail(any());
         verify(dep(UserProfileGrpcClient.class), atLeastOnce()).createUserProfile(9L, "Eve", "Smith", null);
+    }
+
+    /** Two simultaneous first logins: the one that cannot link must not leave a profile behind. */
+    @Test
+    void noProfileIsWrittenWhenTheLoginCannotBeLinked() {
+        when(dep(SocialAuthRepository.class).findByProviderAndProviderId(any(), any())).thenReturn(Optional.empty());
+        when(dep(SocialAuthRepository.class).save(any())).thenThrow(new IllegalStateException("duplicate"));
+        when(dep(RoleRepository.class).findByName("ROLE_USER")).thenReturn(Optional.of(new Role()));
+        when(dep(UserRepository.class).save(any())).thenReturn(user);
+
+        assertThrows(IllegalStateException.class, () -> service.socialLoginGoogleV2(
+                new GoogleSocialRequestV2("token", null, null, null, "phone", "Android")));
+
+        verify(dep(UserProfileGrpcClient.class), never()).createUserProfile(any(), any(), any(), any());
     }
 
     private <T> T dep(Class<T> type) {

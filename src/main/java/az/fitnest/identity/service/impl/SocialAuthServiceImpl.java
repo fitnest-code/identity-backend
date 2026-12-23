@@ -251,6 +251,9 @@ public class SocialAuthServiceImpl implements SocialAuthService {
 
         log.info("No existing user found. Creating new user for social login.");
         User newUser = self.createIdentityUser(deviceId);
+        // Before the profile: of two simultaneous first logins the second stops here, and a profile
+        // written to user-backend would stay behind with the same e-mail.
+        self.linkSocialAccount(newUser.getId(), provider, providerId);
         NameParts nameParts = resolveNameParts(firstName, lastName, fullName);
         log.info("Creating user profile in user-backend for user ID: {} firstNamePresent={} lastNamePresent={}",
                 newUser.getId(), nameParts.firstName() != null, nameParts.lastName() != null);
@@ -263,7 +266,6 @@ public class SocialAuthServiceImpl implements SocialAuthService {
         if (pictureUrl != null && !pictureUrl.isBlank()) {
             userProfileGrpcClient.updateProfileImage(newUser.getId(), pictureUrl);
         }
-        self.linkSocialAccount(newUser.getId(), provider, providerId);
 
         log.info("Issuing tokens for new user: {}", newUser.getId());
         legalService.autoAcceptLatestConsents(newUser.getId());
@@ -478,7 +480,7 @@ public class SocialAuthServiceImpl implements SocialAuthService {
 
         Optional<User> existingUserOpt = userRepository.findFirstByMobile(normalizedMobile);
         if (existingUserOpt.isPresent()) {
-            socialPhoneLinkService.assertCanMergeSocialIntoExistingPhoneUser(existingUserOpt.get());
+            socialPhoneLinkService.assertCanMergeSocialIntoExistingPhoneUser(existingUserOpt.get(), userId);
         }
 
         // We fetch profile image or email if needed by flow
@@ -535,7 +537,7 @@ public class SocialAuthServiceImpl implements SocialAuthService {
         User finalUser;
         if (existingUserOpt.isPresent()) {
             User existingUser = self.findAndReactivateUser(existingUserOpt.get().getId());
-            socialPhoneLinkService.assertCanMergeSocialIntoExistingPhoneUser(existingUser);
+            socialPhoneLinkService.assertCanMergeSocialIntoExistingPhoneUser(existingUser, userId);
             // Before the merge: it writes to user-backend, which a refusal cannot undo. Same rule as the
             // phone-number login, because the same SMS code was just checked.
             existingUser = deviceService.validateAndBindDeviceForVerification(existingUser, request.deviceId(), request.deviceType());
@@ -562,9 +564,14 @@ public class SocialAuthServiceImpl implements SocialAuthService {
                 socialAuthRepository.save(sa);
             }
 
-            // Update user profile in user-backend
-            userProfileGrpcClient.createUserProfile(existingUser.getId(), socialFirstName, socialLastName, socialEmail);
-            if (socialProfileImageUrl != null && !socialProfileImageUrl.isBlank()) {
+            // Only the e-mail is replaced; the customer's own name and photo stay, and gaps are filled.
+            var ownProfile = userProfileGrpcClient.getUserProfileDetails(existingUser.getId());
+            userProfileGrpcClient.createUserProfile(existingUser.getId(),
+                    ownProfile == null || isMissingName(ownProfile.getFirstName()) ? socialFirstName : null,
+                    ownProfile == null || isMissingName(ownProfile.getLastName()) ? socialLastName : null,
+                    socialEmail);
+            if (socialProfileImageUrl != null && !socialProfileImageUrl.isBlank()
+                    && (ownProfile == null || ownProfile.getProfileImageUrl().isBlank())) {
                 userProfileGrpcClient.updateProfileImage(existingUser.getId(), socialProfileImageUrl);
             }
 

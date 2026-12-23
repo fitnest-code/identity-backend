@@ -1,11 +1,16 @@
 package az.fitnest.identity.service;
 
 import az.fitnest.identity.exception.ConflictException;
+import az.fitnest.identity.model.entity.SocialAuth;
 import az.fitnest.identity.model.entity.User;
+import az.fitnest.identity.model.enums.SocialProvider;
 import az.fitnest.identity.model.enums.UserStatus;
 import az.fitnest.identity.repository.SocialAuthRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+
+import java.util.Collections;
+import java.util.List;
 
 /**
  * Rules for linking Apple/Google sign-in to an existing mobile-registered account.
@@ -18,9 +23,9 @@ public class SocialPhoneLinkService {
 
     /**
      * OTP on the mobile proves ownership. Merge is allowed when the existing account is active,
-     * phone-based, and has no social provider linked yet (even if profile email is set).
+     * and does not have the same provider yet: one Google and one Apple login per account.
      */
-    public boolean canMergeSocialIntoExistingPhoneUser(User existingUser) {
+    public boolean canMergeSocialIntoExistingPhoneUser(User existingUser, Long socialUserId) {
         if (existingUser == null) {
             return false;
         }
@@ -30,11 +35,15 @@ public class SocialPhoneLinkService {
                 || status == UserStatus.BLOCKED) {
             return false;
         }
-        return socialAuthRepository.findByUserId(existingUser.getId()).isEmpty();
+        return Collections.disjoint(providersOf(existingUser.getId()), providersOf(socialUserId));
     }
 
-    public void assertCanMergeSocialIntoExistingPhoneUser(User existingUser) {
-        if (!canMergeSocialIntoExistingPhoneUser(existingUser)) {
+    private List<SocialProvider> providersOf(Long userId) {
+        return socialAuthRepository.findByUserId(userId).stream().map(SocialAuth::getProvider).toList();
+    }
+
+    public void assertCanMergeSocialIntoExistingPhoneUser(User existingUser, Long socialUserId) {
+        if (!canMergeSocialIntoExistingPhoneUser(existingUser, socialUserId)) {
             throw new ConflictException("error.service.mobile_already_in_use");
         }
     }
